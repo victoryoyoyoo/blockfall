@@ -1137,3 +1137,238 @@ kbd {
     animation: none;
   }
 }
+
+.top-bar {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.mode-chip {
+  display: none;
+}
+
+.icon-btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 10px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--ink);
+  }
+}
+
+.icon-btn[aria-pressed="true"] {
+  background: transparent;
+  color: var(--ink);
+  border-color: transparent;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.panel-card {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+}
+
+.mini-canvas-wrap {
+  background: none;
+  border: 0;
+  padding: 0;
+  justify-content: flex-start;
+}
+
+.side-panel {
+  gap: 34px;
+  padding-top: 6px;
+}
+
+.right-panel .mini-canvas-wrap {
+  justify-content: flex-start;
+}
+
+.card-title {
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+}
+
+.card-head {
+  margin-bottom: 10px;
+}
+
+.key-hint {
+  display: none;
+}
+
+.left-panel {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.left-panel .card-head {
+  justify-content: flex-end;
+}
+
+.left-panel .mini-canvas-wrap {
+  justify-content: flex-end;
+}
+
+.stats-card {
+  gap: 14px;
+  width: 100%;
+}
+
+.stat-hero {
+  border-bottom: 0;
+  padding-bottom: 0;
+  align-items: flex-end;
+}
+
+.stat-hero-value {
+  font-size: 2.6rem;
+  letter-spacing: -0.04em;
+}
+
+.stats-card .stat-row {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+
+.stats-card .stat-row .stat-value {
+  font-size: 1.3rem;
+}
+
+.level-progress {
+  border-top: 0;
+  padding-top: 0;
+  align-items: flex-end;
+}
+
+.progress-meta {
+  gap: 10px;
+}
+
+.progress-track {
+  height: 3px;
+  border: 0;
+  background: var(--border);
+}
+
+.records-card {
+  gap: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.records-card .stat-row {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.records-card .stat-label {
+  font-weight: 500;
+}
+
+.board-wrap {
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.controls-list kbd {
+  background: none;
+  border-bottom-width: 1px;
+}
+
+.site-footer {
+  border-top: 0;
+}
+
+@media (max-width: 767px) {
+  .mobile-hud {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 2px 0 6px;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+  }
+
+  .mobile-stat .stat-value {
+    font-size: 1.05rem;
+  }
+
+  .panel-card {
+    padding: 0;
+  }
+
+  .game-layout {
+    gap: 6px 18px;
+  }
+
+  .hold-card .card-head,
+  .next-card .card-head {
+    writing-mode: horizontal-tb;
+  }
+
+  .hold-card,
+  .next-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .left-panel {
+    align-items: stretch;
+  }
+
+  .left-panel .card-head,
+  .left-panel .mini-canvas-wrap {
+    justify-content: flex-start;
+  }
+
+  .touch-btn {
+    min-width: 46px;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border-radius: 50%;
+    border-bottom-width: 1px;
+    box-shadow: none;
+    background: var(--surface);
+  }
+
+  .touch-btn[data-action="hold"] {
+    font-size: 0.78rem;
+  }
+
+  .touch-btn-accent {
+    width: 56px;
+    height: 56px;
+    min-width: 56px;
+  }
+
+  .touch-group {
+    gap: 5px;
+  }
+
+  .touch-btn:active {
+    border-bottom-width: 1px;
+  }
+}
+
+@media (max-width: 767px) {
+  .touch-btn.touch-btn-accent {
+    background: var(--accent);
+    border-color: var(--accent-hover);
+    color: #ffffff;
+    font-size: 1rem;
+  }
+}

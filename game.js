@@ -1251,7 +1251,7 @@
       ctx.restore();
     }
 
-    drawPreviewPiece(ctx, type, centerX, centerY, cellSize, dimmed) {
+    drawPreviewPiece(ctx, type, centerX, centerY, cellSize, dimmed, align, edge) {
       if (!type) return;
       const matrix = SHAPES[type];
       let minR = matrix.length;
@@ -1272,7 +1272,9 @@
 
       const w = (maxC - minC + 1) * cellSize;
       const h = (maxR - minR + 1) * cellSize;
-      const startX = centerX - w / 2;
+      let startX = centerX - w / 2;
+      if (align === "right") startX = edge - w;
+      if (align === "left") startX = edge;
       const startY = centerY - h / 2;
 
       for (let r = minR; r <= maxR; r++) {
@@ -1496,7 +1498,8 @@
       const ctx = this.holdCtx;
       ctx.clearRect(0, 0, 120, 96);
       if (game.holdType) {
-        this.drawPreviewPiece(ctx, game.holdType, 60, 48, 22, !game.canHold);
+        const wide = !this.compactQuery.matches;
+        this.drawPreviewPiece(ctx, game.holdType, 60, 48, 22, !game.canHold, wide ? "right" : null, 118);
       }
     }
 
@@ -1508,7 +1511,7 @@
         const size = idx === 0 ? 24 : 20;
         const x = this.nextHorizontal ? 48 + idx * 96 : 60;
         const y = this.nextHorizontal ? 48 : 48 + idx * 96;
-        this.drawPreviewPiece(ctx, type, x, y, size, false);
+        this.drawPreviewPiece(ctx, type, x, y, size, false, this.nextHorizontal ? null : "left", 2);
       });
     }
   }
