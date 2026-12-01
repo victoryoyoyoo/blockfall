@@ -500,8 +500,9 @@ kbd {
 
 #board-canvas {
   display: block;
-  width: 300px;
-  height: 600px;
+  width: min(300px, calc((100dvh - 200px) / 2));
+  height: auto;
+  aspect-ratio: 1 / 2;
   background: var(--board-bg);
   border-radius: 8px;
 }
@@ -1084,58 +1085,6 @@ kbd {
     font-size: 0.66rem;
   }
 
-  .touch-controls {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: auto;
-  }
-
-  .touch-group {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  .touch-btn {
-    appearance: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-    touch-action: none;
-    white-space: nowrap;
-    min-width: 44px;
-    height: 54px;
-    padding: 0 6px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    border-bottom-width: 3px;
-    background: var(--surface);
-    color: var(--ink);
-    font-family: inherit;
-    font-size: 0.9rem;
-    font-weight: 700;
-    cursor: pointer;
-    box-shadow: var(--shadow-sm);
-    transition: transform 120ms var(--ease-out), background-color 120ms ease;
-  }
-
-  .touch-btn:active {
-    transform: scale(0.95);
-    border-bottom-width: 2px;
-    background: var(--surface-subtle);
-  }
-
-  .touch-btn-accent {
-    background: var(--accent);
-    border-color: var(--accent-hover);
-    color: #ffffff;
-  }
-
-  .touch-btn-accent:active {
-    background: var(--accent-hover);
-  }
 }
 
 @media (max-width: 359px) {
@@ -1145,10 +1094,6 @@ kbd {
 
   .icon-btn {
     padding: 4px 6px;
-  }
-
-  .touch-btn {
-    min-width: 38px;
   }
 }
 
@@ -1214,6 +1159,114 @@ kbd {
   from {
     opacity: 0;
     transform: translateY(3px);
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .touch-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+  }
+
+  .touch-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .touch-btn {
+    appearance: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+    flex: none;
+    width: clamp(34px, calc((100vw - 113px) / 6), 46px);
+    height: clamp(34px, calc((100vw - 113px) / 6), 46px);
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 120ms var(--ease-out), background-color 120ms ease;
+  }
+
+  .touch-btn[data-action="hold"] {
+    font-size: 0.78rem;
+  }
+
+  .touch-btn:active {
+    transform: scale(0.95);
+    background: var(--surface-subtle);
+  }
+
+  .touch-btn.touch-btn-accent {
+    width: 56px;
+    height: 56px;
+    background: var(--accent);
+    border-color: var(--accent-hover);
+    color: #ffffff;
+    font-size: 1rem;
+  }
+
+  .touch-btn.touch-btn-accent:active {
+    background: var(--accent-hover);
+  }
+}
+
+@media (pointer: coarse) and (min-width: 768px) {
+  .controls-strip,
+  .overlay-hint {
+    display: none;
+  }
+
+  .touch-controls {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+  }
+
+  .touch-btn {
+    width: 54px;
+    height: 54px;
+  }
+
+  .touch-btn.touch-btn-accent {
+    width: 64px;
+    height: 64px;
+  }
+
+  #board-canvas {
+    width: min(300px, calc((100dvh - 270px) / 2));
+  }
+}
+
+@media (max-width: 767px) and (max-height: 700px) {
+  .site-footer {
+    display: none;
+  }
+
+  .app-shell {
+    gap: 6px;
+  }
+
+  #board-canvas {
+    width: min(300px, calc(100vw - 34px), calc((100dvh - 292px) / 2));
+  }
+}
+
+@media (max-width: 374px) {
+  .touch-btn.touch-btn-accent {
+    width: 50px;
+    height: 50px;
   }
 }
 
@@ -1457,44 +1510,6 @@ kbd {
   .left-panel .card-head,
   .left-panel .mini-canvas-wrap {
     justify-content: flex-start;
-  }
-
-  .touch-btn {
-    min-width: 46px;
-    width: 46px;
-    height: 46px;
-    padding: 0;
-    border-radius: 50%;
-    border-bottom-width: 1px;
-    box-shadow: none;
-    background: var(--surface);
-  }
-
-  .touch-btn[data-action="hold"] {
-    font-size: 0.78rem;
-  }
-
-  .touch-btn-accent {
-    width: 56px;
-    height: 56px;
-    min-width: 56px;
-  }
-
-  .touch-group {
-    gap: 5px;
-  }
-
-  .touch-btn:active {
-    border-bottom-width: 1px;
-  }
-}
-
-@media (max-width: 767px) {
-  .touch-btn.touch-btn-accent {
-    background: var(--accent);
-    border-color: var(--accent-hover);
-    color: #ffffff;
-    font-size: 1rem;
   }
 }
 
