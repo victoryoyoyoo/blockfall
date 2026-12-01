@@ -250,8 +250,69 @@
       osc.stop(now + durationSec + 0.01);
     }
 
-    play(event) {
+    bell(freq, delaySec, peak) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const t = ctx.currentTime + delaySec;
+      [[1, 1, 1.1], [2, 0.22, 0.45], [3, 0.06, 0.25]].forEach(([mult, level, decay]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq * mult, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(peak * level, t + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + decay + 0.02);
+      });
+    }
+
+    swish(delaySec, peak, duration) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const t = ctx.currentTime + delaySec;
+      const len = Math.floor(ctx.sampleRate * duration);
+      const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      const band = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      src.buffer = buffer;
+      band.type = "bandpass";
+      band.Q.value = 1.2;
+      band.frequency.setValueAtTime(700, t);
+      band.frequency.exponentialRampToValueAtTime(3600, t + duration);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + duration * 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      src.connect(band);
+      band.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(t);
+    }
+
+    chime(count, combo, warm) {
+      const scale = [440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760];
+      const base = Math.min(Math.max(combo, 0), scale.length - count);
+      this.swish(0, 0.06, 0.2);
+      for (let i = 0; i < count; i++) {
+        const freq = scale[Math.min(scale.length - 1, base + i * (count >= 4 ? 2 : 1))];
+        this.bell(freq, 0.04 + i * 0.055, 0.075);
+        this.bell(freq, 0.24 + i * 0.055, 0.02);
+      }
+      if (warm) {
+        this.tone(220, 0.9, "triangle", 0.045, null, 0.04);
+        this.tone(329.63, 0.9, "triangle", 0.035, null, 0.04);
+      }
+    }
+
+    play(event, info) {
       if (this.muted) return;
+      const count = (info && info.count) || 1;
+      const combo = (info && info.combo) || 0;
       switch (event) {
         case "move":
           this.tone(240, 0.035, "triangle", 0.035);
@@ -269,21 +330,17 @@
           this.tone(310, 0.06, "sine", 0.045, 260);
           break;
         case "clear":
-          this.tone(440, 0.12, "triangle", 0.08, 660);
+          this.chime(count, combo, false);
           break;
         case "quad":
-          this.tone(523.25, 0.12, "triangle", 0.09, 784);
-          this.tone(784, 0.18, "triangle", 0.09, 1046.5, 0.075);
+          this.chime(4, combo, true);
           break;
         case "tspin":
-          this.tone(392, 0.1, "sine", 0.08, 587.33);
-          this.tone(698.46, 0.16, "sine", 0.08, 932.33, 0.07);
+          this.chime(Math.max(2, count), combo + 2, true);
           break;
         case "rune":
           this.tone(150, 0.32, "sine", 0.16, 48);
-          this.tone(392, 0.09, "triangle", 0.06, null, 0.05);
-          this.tone(587.33, 0.09, "triangle", 0.06, null, 0.11);
-          this.tone(880, 0.22, "sine", 0.05, 1320, 0.17);
+          this.chime(Math.min(4, count + 1), combo + 1, true);
           break;
         case "perfect":
           this.tone(523.25, 0.1, "triangle", 0.08);
@@ -1116,16 +1173,17 @@
         this.level = Math.floor(this.lines / 10) + 1;
       }
 
+      const chimeInfo = { count, combo: this.combo };
       if (fired.length) {
-        this.sound.play("rune");
+        this.sound.play("rune", chimeInfo);
       } else if (perfect) {
         this.sound.play("perfect");
       } else if (isTSpin) {
-        this.sound.play("tspin");
+        this.sound.play("tspin", chimeInfo);
       } else if (count === 4) {
-        this.sound.play("quad");
+        this.sound.play("quad", chimeInfo);
       } else {
-        this.sound.play("clear");
+        this.sound.play("clear", chimeInfo);
       }
 
       const names = ["", "單消", "雙消", "三消", "四消"];
