@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>落塊 Blockfall｜經典無盡與 40 行競速</title>
-  <meta name="description" content="打開就能玩的網頁方塊消除遊戲。炸彈、貫穿、稜鏡三種特殊方塊能連鎖引爆，支援經典無盡與 40 行競速，桌機鍵盤與手機觸控都順手。">
-  <meta name="theme-color" content="#f4f1ea">
+  <title>落塊 Blockfall｜方塊消除街機</title>
+  <meta name="description" content="打開就能玩的網頁方塊消除街機。經典無盡、40 行競速、道具狂熱、每日挑戰四種模式，FEVER 能量條與會連鎖引爆的特殊方塊，桌機鍵盤與手機觸控都順手。">
+  <meta name="theme-color" content="#0e1326">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="落塊 Blockfall｜經典無盡與 40 行競速">
+  <meta property="og:title" content="落塊 Blockfall｜方塊消除街機">
   <meta property="og:url" content="https://victoryoyoyoo.github.io/blockfall/">
-  <meta property="og:description" content="會連鎖爆炸的方塊消除遊戲，打開就能玩。你能一次引爆幾個？">
+  <meta property="og:description" content="每日挑戰大家抽到一樣的方塊，打完複製戰績貼到群組比。">
   <meta property="og:image" content="https://victoryoyoyoo.github.io/blockfall/assets/og.png">
   <meta name="author" content="victoryoyoyoo">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23181d24'/%3E%3Crect x='5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='20' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='16.5' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1326'/%3E%3Crect x='5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='20' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='16.5' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
   <script src="./game.js" defer></script>
 </head>
@@ -27,15 +27,18 @@
           <rect x="16.6" y="0" width="7.4" height="7.4" rx="1.4" fill="#2a9d8f"/>
           <rect x="8.3" y="8.3" width="7.4" height="7.4" rx="1.4" fill="#2a9d8f"/>
         </svg>
-        <h1 class="brand-title">落塊<span class="brand-latin">Blockfall</span></h1>
+        <h1 class="brand-title">落塊<span class="brand-latin">BLOCKFALL</span></h1>
+        <span id="mode-tag" class="tag">經典無盡</span>
+        <span id="level-tag" class="tag tag-level">LV 01</span>
       </div>
-      <div class="top-actions">
-        <button id="btn-theme" class="icon-btn" type="button" title="切換深色／淺色主題">深色</button>
-        <button id="btn-music" class="icon-btn" type="button" title="切換背景音樂 (B)">音樂<span class="btn-state">：開</span></button>
-        <button id="btn-sound" class="icon-btn" type="button" title="切換音效 (M)">音效<span class="btn-state">：開</span></button>
-        <button id="btn-pause" class="icon-btn" type="button" disabled title="暫停 / 繼續 (P)">暫停</button>
-        <button id="btn-restart" class="icon-btn" type="button" title="重新開始 (R)">重來</button>
-      </div>
+      <nav class="top-actions" aria-label="遊戲設定">
+        <button id="btn-mode" class="ctl-btn" type="button" title="切換模式">模式</button>
+        <button id="btn-theme" class="ctl-btn" type="button" title="切換深色／淺色">淺色</button>
+        <button id="btn-music" class="ctl-btn ctl-toggle" type="button" aria-pressed="true" title="背景音樂 (B)"><span class="ctl-dot" aria-hidden="true"></span>音樂<span class="ctl-state">開</span></button>
+        <button id="btn-sound" class="ctl-btn ctl-toggle" type="button" aria-pressed="true" title="音效 (M)"><span class="ctl-dot" aria-hidden="true"></span>音效<span class="ctl-state">開</span></button>
+        <button id="btn-pause" class="ctl-btn" type="button" disabled title="暫停／繼續 (P)">暫停</button>
+        <button id="btn-restart" class="ctl-btn" type="button" title="重新開始 (R)">重來</button>
+      </nav>
     </header>
 
     <section class="mobile-hud enter" style="--i: 1" aria-label="遊戲狀態">
@@ -44,113 +47,133 @@
         <span class="stat-value" data-slot="hero">0</span>
       </div>
       <div class="mobile-stat">
-        <span class="stat-label" data-slot="a-label">等級</span>
-        <span class="stat-value" data-slot="a">1</span>
+        <span class="stat-label" data-slot="lines-label">行數</span>
+        <span class="stat-value" data-slot="lines">0</span>
       </div>
       <div class="mobile-stat">
-        <span class="stat-label" data-slot="b-label">消行</span>
-        <span class="stat-value" data-slot="b">0</span>
+        <span class="stat-label" data-slot="level-label">等級</span>
+        <span class="stat-value" data-slot="level">1</span>
       </div>
       <div class="mobile-stat">
-        <span class="stat-label" data-slot="c-label">最高分</span>
-        <span class="stat-value" data-slot="c">0</span>
+        <span class="stat-label" data-slot="combo-label">連擊</span>
+        <span class="stat-value" data-slot="combo">0x</span>
       </div>
     </section>
 
-    <main class="game-layout">
-      <aside class="side-panel left-panel" aria-label="保留與分數">
-        <section class="panel-card hold-card enter" style="--i: 2">
-          <div class="card-head">
-            <h2 class="card-title">保留</h2>
-          </div>
-          <div class="preview">
-            <canvas id="hold-canvas" role="img" width="120" height="96" aria-label="保留方塊預覽"></canvas>
-          </div>
-        </section>
-
-        <section class="panel-card stats-card enter" style="--i: 3">
-          <div class="stat-hero">
-            <span class="stat-label" data-slot="hero-label">分數</span>
-            <span class="stat-hero-value" data-slot="hero">0</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label" data-slot="a-label">等級</span>
-            <span class="stat-value" data-slot="a">1</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label" data-slot="b-label">消行</span>
-            <span class="stat-value" data-slot="b">0</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label" data-slot="c-label">最高分</span>
-            <span class="stat-value" data-slot="c">0</span>
-          </div>
-          <div class="level-progress">
-            <div class="progress-meta">
-              <span id="level-progress-label">升級進度</span>
-              <span id="level-progress-text">0 / 10 行</span>
+    <main class="cabinet">
+      <div class="game-layout">
+        <aside class="side-panel left-panel" aria-label="保留與分數">
+          <section class="panel hold-card enter" style="--i: 2">
+            <h2 class="panel-head">HOLD</h2>
+            <div class="panel-body preview">
+              <canvas id="hold-canvas" role="img" width="120" height="84" aria-label="保留方塊"></canvas>
             </div>
-            <div class="progress-track">
-              <div id="level-progress-fill" class="progress-fill"></div>
-            </div>
-          </div>
-        </section>
-      </aside>
+          </section>
 
-      <section class="board-stage enter" style="--i: 1" aria-label="主遊戲區">
-        <div class="board-wrap">
-          <canvas id="board-canvas" role="img" width="300" height="600" aria-label="遊戲棋盤"></canvas>
-          <div id="action-banner" class="action-banner" aria-live="polite">
-            <span id="banner-title" class="banner-title"></span>
-            <span id="banner-sub" class="banner-sub" hidden></span>
-          </div>
+          <section class="panel stat-panel stat-hero enter" style="--i: 3">
+            <h2 class="panel-head" data-slot="hero-label">分數</h2>
+            <p class="panel-body stat-big" data-slot="hero">0</p>
+          </section>
 
-          <div id="board-overlay" class="board-overlay" role="dialog" aria-labelledby="overlay-title">
-            <div class="overlay-card">
-              <div id="mode-switch" class="mode-switch" role="radiogroup" aria-label="遊戲模式">
-                <button type="button" role="radio" data-mode="endless" aria-checked="true">經典無盡</button>
-                <button type="button" role="radio" data-mode="sprint" aria-checked="false">40 行競速</button>
+          <section class="panel stat-panel enter" style="--i: 4">
+            <h2 class="panel-head" data-slot="time-label">時間</h2>
+            <p class="panel-body stat-mid" data-slot="time">00:00</p>
+          </section>
+
+          <section class="panel stat-panel enter" style="--i: 5">
+            <h2 class="panel-head" data-slot="combo-label">連擊</h2>
+            <p class="panel-body stat-mid" data-slot="combo">0x</p>
+          </section>
+        </aside>
+
+        <section class="board-stage enter" style="--i: 1" aria-label="主遊戲區">
+          <div id="board-status" class="board-status" role="status" aria-live="polite">
+            <span id="status-text">按開始，或選一個模式</span>
+          </div>
+          <div class="board-row">
+            <div class="board-wrap">
+              <canvas id="board-canvas" role="img" width="300" height="600" aria-label="遊戲棋盤"></canvas>
+              <div class="scanlines" aria-hidden="true"></div>
+              <div id="action-banner" class="action-banner" aria-live="polite">
+                <span id="banner-title" class="banner-title"></span>
+                <span id="banner-sub" class="banner-sub" hidden></span>
               </div>
-              <p id="challenge-note" class="challenge-note" hidden></p>
-              <span id="overlay-badge" class="overlay-badge" hidden>新紀錄</span>
-              <h2 id="overlay-title" class="overlay-title">準備開局</h2>
-              <p id="overlay-subtitle" class="overlay-subtitle"></p>
-              <p id="overlay-score" class="overlay-score" hidden></p>
-              <p id="overlay-meta" class="overlay-meta" hidden></p>
-              <button id="btn-start" class="primary-btn" type="button">開始遊戲</button>
-              <button id="btn-share" class="text-btn" type="button" hidden>用這局向朋友下戰帖</button>
-              <p id="share-status" class="share-status" role="status" hidden></p>
-              <p class="overlay-hint"><kbd>空白鍵</kbd> 開始 · <kbd>1</kbd> <kbd>2</kbd> 切換模式</p>
+
+              <div id="board-overlay" class="board-overlay" role="dialog" aria-labelledby="overlay-title">
+                <div class="overlay-card">
+                  <div id="mode-switch" class="mode-switch" role="radiogroup" aria-label="遊戲模式">
+                    <button type="button" role="radio" data-mode="endless" aria-checked="true">經典無盡</button>
+                    <button type="button" role="radio" data-mode="sprint" aria-checked="false">40 行競速</button>
+                    <button type="button" role="radio" data-mode="items" aria-checked="false">道具狂熱</button>
+                    <button type="button" role="radio" data-mode="daily" aria-checked="false">每日挑戰</button>
+                  </div>
+                  <p id="mode-warning" class="mode-warning" hidden>換模式會結束目前這一局。</p>
+                  <p id="challenge-note" class="challenge-note" hidden></p>
+                  <span id="overlay-badge" class="overlay-badge" hidden>新紀錄</span>
+                  <h2 id="overlay-title" class="overlay-title">準備開局</h2>
+                  <p id="overlay-subtitle" class="overlay-subtitle"></p>
+                  <p id="overlay-score" class="overlay-score" hidden></p>
+                  <p id="overlay-meta" class="overlay-meta" hidden></p>
+                  <button id="btn-start" class="primary-btn" type="button">開始遊戲</button>
+                  <div class="result-actions">
+                    <button id="btn-copy" class="text-btn" type="button" hidden>複製戰績</button>
+                    <button id="btn-share" class="text-btn" type="button" hidden>用這局下戰帖</button>
+                  </div>
+                  <p id="share-status" class="share-status" role="status" hidden></p>
+                  <p id="overlay-hint" class="overlay-hint"><kbd>空白鍵</kbd> 開始 · <kbd>1</kbd>～<kbd>4</kbd> 切換模式</p>
+                </div>
+              </div>
+            </div>
+
+            <div id="fever" class="fever" aria-label="FEVER 能量">
+              <span class="fever-label">FEVER</span>
+              <div class="fever-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="FEVER 能量">
+                <div id="fever-fill" class="fever-fill"></div>
+              </div>
+              <span id="fever-key" class="fever-key"><kbd>E</kbd></span>
             </div>
           </div>
-        </div>
-      </section>
-
-      <aside class="side-panel right-panel" aria-label="接下來與個人紀錄">
-        <section class="panel-card next-card enter" style="--i: 2">
-          <div class="card-head">
-            <h2 class="card-title">接下來</h2>
-          </div>
-          <div class="preview">
-            <canvas id="next-canvas" role="img" width="120" height="288" aria-label="接下來三個方塊"></canvas>
-          </div>
         </section>
 
-        <section class="panel-card records-card enter" style="--i: 3" aria-label="個人紀錄">
-          <h2 class="card-title">個人紀錄</h2>
-          <div class="stat-row">
-            <span class="stat-label">無盡最高分</span>
-            <span id="rec-endless" class="stat-value">0</span>
-          </div>
-          <div class="stat-row">
-            <span class="stat-label">40 行最佳</span>
-            <span id="rec-sprint" class="stat-value">--</span>
-          </div>
-        </section>
-      </aside>
+        <aside class="side-panel right-panel" aria-label="接下來與行數">
+          <section class="panel next-card enter" style="--i: 2">
+            <h2 class="panel-head">NEXT</h2>
+            <div class="next-list">
+              <div class="next-slot next-first">
+                <span class="next-index">#1</span>
+                <canvas id="next-canvas-1" role="img" width="120" height="84" aria-label="下一個方塊"></canvas>
+              </div>
+              <div class="next-slot">
+                <span class="next-index">#2</span>
+                <canvas id="next-canvas-2" role="img" width="88" height="56" aria-label="第二個方塊"></canvas>
+              </div>
+              <div class="next-slot">
+                <span class="next-index">#3</span>
+                <canvas id="next-canvas-3" role="img" width="88" height="56" aria-label="第三個方塊"></canvas>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel stat-panel enter" style="--i: 3">
+            <h2 class="panel-head" data-slot="lines-label">行數</h2>
+            <p class="panel-body stat-mid" data-slot="lines">0</p>
+          </section>
+
+          <section class="panel stat-panel level-panel enter" style="--i: 4">
+            <h2 class="panel-head" data-slot="level-label">等級</h2>
+            <div class="panel-body">
+              <p class="stat-mid" data-slot="level">1</p>
+              <div class="progress-track" aria-hidden="true">
+                <div id="level-progress-fill" class="progress-fill"></div>
+              </div>
+              <p id="level-progress-text" class="progress-text">0 / 10 行</p>
+            </div>
+          </section>
+        </aside>
+      </div>
     </main>
 
-    <section class="controls-strip enter" style="--i: 4" aria-label="鍵盤操作說明">
+    <section class="controls-strip enter" style="--i: 6" aria-label="鍵盤操作說明">
       <ul class="controls-list">
         <li><span class="keys"><kbd>←</kbd><kbd>→</kbd></span>移動</li>
         <li><span class="keys"><kbd>↑</kbd><kbd>X</kbd></span>右轉</li>
@@ -158,25 +181,27 @@
         <li><span class="keys"><kbd>↓</kbd></span>軟降</li>
         <li><span class="keys"><kbd>空白鍵</kbd></span>直落</li>
         <li><span class="keys"><kbd>C</kbd></span>保留</li>
+        <li><span class="keys"><kbd>E</kbd></span>FEVER</li>
         <li><span class="keys"><kbd>P</kbd></span>暫停</li>
         <li><span class="keys"><kbd>R</kbd></span>重來</li>
-        <li><span class="keys"><kbd>B</kbd></span>音樂</li>
       </ul>
     </section>
 
     <section class="touch-controls enter" style="--i: 3" aria-label="觸控操作按鈕">
-      <div class="touch-group">
+      <div class="touch-pad touch-move">
         <button class="touch-btn" type="button" data-action="left" aria-label="向左移動">◀</button>
         <button class="touch-btn" type="button" data-action="down" aria-label="軟降">▼</button>
         <button class="touch-btn" type="button" data-action="right" aria-label="向右移動">▶</button>
       </div>
-      <div class="touch-group">
-        <button class="touch-btn" type="button" data-action="hold" aria-label="保留方塊">保留</button>
+      <button id="touch-fever" class="touch-fever" type="button" data-action="fever" aria-label="發動 FEVER" disabled>FEVER</button>
+      <div class="touch-pad touch-act">
         <button class="touch-btn" type="button" data-action="rotate-ccw" aria-label="逆時針旋轉">↺</button>
         <button class="touch-btn" type="button" data-action="rotate-cw" aria-label="順時針旋轉">↻</button>
-        <button class="touch-btn touch-btn-accent" type="button" data-action="hard-drop" aria-label="瞬間落下">落</button>
+        <button class="touch-btn touch-hold" type="button" data-action="hold" aria-label="保留方塊">保留</button>
+        <button class="touch-btn touch-drop" type="button" data-action="hard-drop" aria-label="瞬間落下">落</button>
       </div>
     </section>
+
     <footer class="site-footer">
       <span>落塊 Blockfall</span>
       <span aria-hidden="true">·</span>

@@ -14,6 +14,7 @@
     CLEAR_FLASH_MS: 210,
     RUNE_FLASH_MS: 380,
     SPRINT_LINES: 40,
+    FEVER_MS: 8000,
     COUNTDOWN_STEP_MS: 520,
     GAMEOVER_FADE_MS: 650
   };
@@ -23,6 +24,8 @@
     sprintBest: "blockfall_sprint_best_ms_v1",
     mode: "blockfall_mode_v1",
     muted: "blockfall_muted_v1",
+    itemsBest: "blockfall_items_best_v1",
+    dailyBest: "blockfall_daily_best_v1",
     music: "blockfall_music_v1",
     theme: "blockfall_theme_v1"
   };
@@ -122,6 +125,27 @@
 
   function reducedMotion() {
     return motionQuery.matches;
+  }
+
+  const MODES = ["endless", "sprint", "items", "daily"];
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function dailyKey(date) {
+    const d = date || new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
+  function dailySeed(key) {
+    let h = 0x811c9dc5;
+    const text = `blockfall-daily-${key}`;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return h >>> 0;
   }
 
   const RUNES = {
@@ -269,6 +293,44 @@
       });
     }
 
+    thump(peak) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(150, t);
+      osc.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+      gain.gain.setValueAtTime(peak, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.16);
+    }
+
+    noiseTick(duration, peak) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = ctx.createBufferSource();
+      const hp = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      src.buffer = buffer;
+      hp.type = "highpass";
+      hp.frequency.value = 1200;
+      gain.gain.value = peak;
+      src.connect(hp);
+      hp.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(t);
+    }
+
     swish(delaySec, peak, duration) {
       const ctx = this.ensureContext();
       if (!ctx) return;
@@ -295,7 +357,7 @@
     }
 
     chime(count, combo, warm) {
-      const scale = [440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760];
+      const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093];
       const base = Math.min(Math.max(combo, 0), scale.length - count);
       this.swish(0, 0.06, 0.2);
       for (let i = 0; i < count; i++) {
@@ -324,7 +386,20 @@
           this.tone(180, 0.025, "triangle", 0.025);
           break;
         case "hardDrop":
-          this.tone(170, 0.09, "square", 0.06, 75);
+          this.thump(0.2);
+          this.noiseTick(0.015, 0.11);
+          break;
+        case "feverReady":
+          this.bell(1046.5, 0, 0.05);
+          this.bell(1567.98, 0.08, 0.05);
+          break;
+        case "fever":
+          this.thump(0.26);
+          [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => this.bell(f, 0.04 + i * 0.05, 0.06));
+          this.swish(0.02, 0.07, 0.32);
+          break;
+        case "feverEnd":
+          this.tone(783.99, 0.18, "sine", 0.05, 392);
           break;
         case "hold":
           this.tone(310, 0.06, "sine", 0.045, 260);
@@ -408,6 +483,7 @@
       this.nextTime = 0;
       this.bpm = 112;
       this.noise = null;
+      this.danger = false;
     }
 
     setup(ctx) {
@@ -432,8 +508,10 @@
       return this.enabled;
     }
 
-    setTempo(level, mode) {
-      this.bpm = mode === "sprint" ? 136 : Math.min(160, 108 + (level - 1) * 5);
+    setTempo(level, mode, danger) {
+      const base = mode === "sprint" ? 136 : Math.min(160, 108 + (level - 1) * 5);
+      this.danger = !!danger;
+      this.bpm = this.danger ? base * 1.15 : base;
     }
 
     start() {
@@ -526,6 +604,23 @@
         osc.stop(t + 0.16);
       }
 
+      if (this.danger && pos % 8 === 0) {
+        [0, 0.17].forEach((offset, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          const at = t + offset;
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(i ? 62 : 70, at);
+          osc.frequency.exponentialRampToValueAtTime(40, at + 0.14);
+          g.gain.setValueAtTime(i ? 0.38 : 0.5, at);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
+          osc.connect(g);
+          g.connect(this.bus);
+          osc.start(at);
+          osc.stop(at + 0.2);
+        });
+      }
+
       if (pos % 4 === 2) {
         const src = ctx.createBufferSource();
         const hp = ctx.createBiquadFilter();
@@ -605,14 +700,97 @@
       this.sound = sound;
       this.hooks = hooks;
       this.totalRows = CONFIG.ROWS + CONFIG.HIDDEN_ROWS;
-      this.bestScore = parseInt(safeStorageGet(STORAGE.best, "0"), 10) || 0;
       const storedSprint = parseInt(safeStorageGet(STORAGE.sprintBest, ""), 10);
       this.bestSprintMs = storedSprint > 0 ? storedSprint : null;
-      this.mode = safeStorageGet(STORAGE.mode, "endless") === "sprint" ? "sprint" : "endless";
+      const storedMode = safeStorageGet(STORAGE.mode, "endless");
+      this.mode = MODES.includes(storedMode) ? storedMode : "endless";
+      this.dailyDate = dailyKey();
+      this.loadBest();
       this.bag = new BagRandomizer();
       this.seed = 0;
       this.challenge = null;
       this.resetState("idle");
+    }
+
+    isScoreMode() {
+      return this.mode !== "sprint";
+    }
+
+    feverEnabled() {
+      return this.mode !== "sprint";
+    }
+
+    loadBest() {
+      if (this.mode === "endless") {
+        this.bestScore = parseInt(safeStorageGet(STORAGE.best, "0"), 10) || 0;
+      } else if (this.mode === "items") {
+        this.bestScore = parseInt(safeStorageGet(STORAGE.itemsBest, "0"), 10) || 0;
+      } else if (this.mode === "daily") {
+        let best = 0;
+        try {
+          const saved = JSON.parse(safeStorageGet(STORAGE.dailyBest, "{}"));
+          if (saved && saved.d === this.dailyDate) best = parseInt(saved.s, 10) || 0;
+        } catch (_err) {
+          best = 0;
+        }
+        this.bestScore = best;
+      } else {
+        this.bestScore = 0;
+      }
+    }
+
+    saveBest() {
+      if (this.challenge) return;
+      if (this.mode === "endless") safeStorageSet(STORAGE.best, this.bestScore);
+      else if (this.mode === "items") safeStorageSet(STORAGE.itemsBest, this.bestScore);
+      else if (this.mode === "daily") {
+        safeStorageSet(STORAGE.dailyBest, JSON.stringify({ d: this.dailyDate, s: this.bestScore }));
+      }
+    }
+
+    scoreMult() {
+      return this.feverMs > 0 ? 2 : 1;
+    }
+
+    chargeFever(amount) {
+      if (!this.feverEnabled() || this.feverMs > 0 || amount <= 0) return;
+      const before = this.fever;
+      this.fever = Math.min(100, this.fever + amount);
+      if (before < 100 && this.fever >= 100) {
+        this.sound.play("feverReady");
+        this.emit("feverReady");
+      }
+    }
+
+    activateFever() {
+      if (!this.feverEnabled() || this.status !== "playing" || this.fever < 100 || this.feverMs > 0) {
+        return false;
+      }
+      if (this.clearingRows.length > 0) {
+        this.feverQueued = true;
+        return true;
+      }
+      this.feverQueued = false;
+      this.feverMs = CONFIG.FEVER_MS;
+      const bottom = this.totalRows - 1;
+      const removed = this.board[bottom].slice();
+      const hadBlocks = removed.some((cell) => cell !== null);
+      if (hadBlocks) {
+        this.board.splice(bottom, 1);
+        this.runes.splice(bottom, 1);
+        this.board.unshift(Array(CONFIG.COLS).fill(null));
+        this.runes.unshift(Array(CONFIG.COLS).fill(null));
+        if (this.current) {
+          while (!this.isValid(this.current.matrix, this.current.x, this.current.y) && this.current.y > 0) {
+            this.current.y -= 1;
+          }
+          this.updateGroundedState();
+        }
+      }
+      this.sound.play("fever");
+      this.emit("feverStart", { row: bottom, cells: removed, hadBlocks });
+      this.emit("ui");
+      return true;
     }
 
     emit(name, payload) {
@@ -629,6 +807,10 @@
       );
       this.drawIndex = 0;
       this.holdRune = null;
+      this.fever = 0;
+      this.feverMs = 0;
+      this.feverQueued = false;
+      this.maxCombo = 0;
       this.clearingCells = [];
       this.clearFlashTotal = CONFIG.CLEAR_FLASH_MS;
       this.status = status;
@@ -674,24 +856,29 @@
       return cells;
     }
 
-    setMode(mode) {
-      if (mode !== "endless" && mode !== "sprint") return;
+    setMode(mode, force) {
+      if (!MODES.includes(mode)) return;
       if (mode === this.mode) return;
-      if (this.status === "playing" || this.status === "paused" || this.status === "countdown") {
-        return;
-      }
+      const active = this.status === "playing" || this.status === "paused" || this.status === "countdown";
+      if (active && !force) return;
       if (this.challenge && this.challenge.mode !== mode) {
         this.challenge = null;
         this.emit("challengeExit");
       }
       this.mode = mode;
       safeStorageSet(STORAGE.mode, mode);
+      this.dailyDate = dailyKey();
+      this.loadBest();
       this.resetState("idle");
       this.emit("ui");
     }
 
     start() {
-      this.seed = this.challenge ? this.challenge.seed : randomSeed();
+      this.dailyDate = dailyKey();
+      this.loadBest();
+      if (this.challenge) this.seed = this.challenge.seed;
+      else if (this.mode === "daily") this.seed = dailySeed(this.dailyDate);
+      else this.seed = randomSeed();
       this.bag.reset(this.seed);
       if (this.mode === "sprint") {
         this.resetState("countdown");
@@ -717,6 +904,8 @@
 
     endGame() {
       this.current = null;
+      this.feverMs = 0;
+      this.feverQueued = false;
       this.status = "gameover";
       this.gameOverMs = 0;
       this.sound.play("gameOver");
@@ -755,14 +944,18 @@
       return { type, matrix, rot: 0, x, y };
     }
 
+    runeAt(index) {
+      return this.mode === "items" ? runeFor(this.seed, index) : null;
+    }
+
     upcomingRunes(count) {
       const out = [];
-      for (let i = 0; i < count; i++) out.push(runeFor(this.seed, this.drawIndex + i));
+      for (let i = 0; i < count; i++) out.push(this.runeAt(this.drawIndex + i));
       return out;
     }
 
     spawnNext() {
-      const rune = runeFor(this.seed, this.drawIndex);
+      const rune = this.runeAt(this.drawIndex);
       this.drawIndex += 1;
       this.spawnPiece(this.bag.next(), rune);
     }
@@ -875,7 +1068,7 @@
         this.current.y += 1;
         this.dropTimer = 0;
         this.lastMoveWasRotation = false;
-        this.addScore(1);
+        this.addScore(this.scoreMult());
         this.updateGroundedState();
         this.sound.play("softDrop");
         this.emit("ui");
@@ -916,7 +1109,7 @@
           });
         }
         this.lastMoveWasRotation = false;
-        this.addScore(dropped * 2);
+        this.addScore(dropped * 2 * this.scoreMult());
       }
       this.sound.play("hardDrop");
       this.emit("hardDrop", { cells: this.pieceCells(this.current), type: this.current.type });
@@ -1039,8 +1232,9 @@
       } else {
         this.combo = -1;
         if (isTSpin) {
-          const points = 400 * this.level;
+          const points = 400 * this.level * this.scoreMult();
           this.addScore(points);
+          this.chargeFever(12);
           this.sound.play("tspin");
           this.emit("feedback", {
             title: "T-Spin",
@@ -1164,12 +1358,17 @@
         gained += (extra * CONFIG.COLS + extraCells) * 20 * this.level * fired.length;
       }
 
+      gained *= this.scoreMult();
       this.backToBack = isDifficult;
       this.addScore(gained);
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+      this.chargeFever(
+        [0, 8, 15, 24, 36][count] + (isTSpin ? 18 : 0) + Math.min(this.combo, 6) * 2 + fired.length * 6
+      );
 
       const prevLevel = this.level;
       this.lines += removedRows.length;
-      if (this.mode === "endless") {
+      if (this.mode !== "sprint") {
         this.level = Math.floor(this.lines / 10) + 1;
       }
 
@@ -1256,12 +1455,12 @@
 
     addScore(points) {
       this.score += points;
-      if (this.mode !== "endless") return;
+      if (this.mode === "sprint") return;
       if (this.score > this.bestScore) {
         this.bestScore = this.score;
-        safeStorageSet(STORAGE.best, this.bestScore);
+        this.saveBest();
       }
-      if (this.score > this.initialBestScore && this.score > 0) {
+      if (this.score > this.initialBestScore && this.score > 0 && !this.challenge) {
         this.isNewRecord = true;
       }
     }
@@ -1317,6 +1516,21 @@
       }
 
       if (this.status !== "playing") return;
+
+      if (this.feverMs > 0) {
+        this.feverMs = Math.max(0, this.feverMs - dtMs);
+        this.fever = (this.feverMs / CONFIG.FEVER_MS) * 100;
+        if (this.feverMs === 0) {
+          this.fever = 0;
+          this.sound.play("feverEnd");
+          this.emit("feverEnd");
+          this.emit("ui");
+        }
+      }
+
+      if (this.feverQueued && this.clearingRows.length === 0) {
+        this.activateFever();
+      }
 
       if (this.clearingRows.length > 0) {
         this.clearFlashTimer -= dtMs;
@@ -1644,27 +1858,17 @@
   };
 
   class Renderer {
-    constructor(boardCanvas, holdCanvas, nextCanvas) {
+    constructor(boardCanvas, holdCanvas, nextCanvases) {
       this.boardCanvas = boardCanvas;
       this.holdCanvas = holdCanvas;
-      this.nextCanvas = nextCanvas;
-      this.boardCtx = this.setupHiDPI(boardCanvas, 300, 600);
-      this.holdCtx = this.setupHiDPI(holdCanvas, 120, 96);
-      this.compactQuery = window.matchMedia
-        ? window.matchMedia("(max-width: 767px)")
-        : { matches: false };
-      this.setupNext();
-      if (this.compactQuery.addEventListener) {
-        this.compactQuery.addEventListener("change", () => this.setupNext());
-      }
+      this.nextSlots = nextCanvases.map((canvas, i) => ({
+        canvas,
+        w: i === 0 ? 120 : 88,
+        h: i === 0 ? 84 : 56,
+        ctx: null
+      }));
       this.fx = new Effects();
-    }
-
-    setupNext() {
-      this.nextHorizontal = this.compactQuery.matches;
-      this.nextW = this.nextHorizontal ? 288 : 120;
-      this.nextH = this.nextHorizontal ? 96 : 288;
-      this.nextCtx = this.setupHiDPI(this.nextCanvas, this.nextW, this.nextH);
+      this.resize();
     }
 
     setupHiDPI(canvas, logicalW, logicalH) {
@@ -1680,8 +1884,10 @@
 
     resize() {
       this.boardCtx = this.setupHiDPI(this.boardCanvas, 300, 600);
-      this.holdCtx = this.setupHiDPI(this.holdCanvas, 120, 96);
-      this.setupNext();
+      this.holdCtx = this.setupHiDPI(this.holdCanvas, 120, 84);
+      this.nextSlots.forEach((slot) => {
+        slot.ctx = this.setupHiDPI(slot.canvas, slot.w, slot.h);
+      });
     }
 
     drawCell(ctx, px, py, size, type, alpha) {
@@ -2046,7 +2252,7 @@
 
     renderHold(game) {
       const ctx = this.holdCtx;
-      ctx.clearRect(0, 0, 120, 96);
+      ctx.clearRect(0, 0, 120, 84);
       if (game.holdType !== this.lastHold) {
         this.holdPopAt = this.lastHold === undefined || reducedMotion() ? 0 : performance.now();
         this.lastHold = game.holdType;
@@ -2055,25 +2261,22 @@
         const age = this.holdPopAt ? performance.now() - this.holdPopAt : 999;
         const pop = age < 220 ? 0.82 + 0.18 * easeOutBack(age / 220) : 1;
         ctx.save();
-        ctx.translate(60, 48);
+        ctx.translate(60, 42);
         ctx.scale(pop, pop);
-        ctx.translate(-60, -48);
-        const wide = !this.compactQuery.matches;
-        this.drawPreviewPiece(ctx, game.holdType, 60, 48, 22, !game.canHold, wide ? "right" : null, 118, game.holdRune);
+        ctx.translate(-60, -42);
+        this.drawPreviewPiece(ctx, game.holdType, 60, 42, 22, !game.canHold, null, 0, game.holdRune);
         ctx.restore();
       }
     }
 
     renderNext(game) {
-      const ctx = this.nextCtx;
-      ctx.clearRect(0, 0, this.nextW, this.nextH);
       const nextPieces = game.bag.peek(3);
       const runes = game.status === "idle" ? [null, null, null] : game.upcomingRunes(3);
-      nextPieces.forEach((type, idx) => {
-        const size = idx === 0 ? 24 : 20;
-        const x = this.nextHorizontal ? 48 + idx * 96 : 60;
-        const y = this.nextHorizontal ? 48 : 48 + idx * 96;
-        this.drawPreviewPiece(ctx, type, x, y, size, false, this.nextHorizontal ? null : "left", 2, runes[idx]);
+      this.nextSlots.forEach((slot, idx) => {
+        const ctx = slot.ctx;
+        ctx.clearRect(0, 0, slot.w, slot.h);
+        const size = idx === 0 ? 22 : 16;
+        this.drawPreviewPiece(ctx, nextPieces[idx], slot.w / 2, slot.h / 2, size, false, null, 0, runes[idx]);
       });
     }
   }
@@ -2115,6 +2318,7 @@
         "KeyR",
         "KeyM",
         "KeyB",
+        "KeyE",
         "ShiftLeft",
         "ShiftRight"
       ]);
@@ -2147,13 +2351,15 @@
           return;
         }
 
+        const digit = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(e.code);
+        if (digit >= 0 && (status === "idle" || status === "gameover" || status === "finished" || status === "paused")) {
+          this.uiActions.setMode(MODES[digit]);
+          return;
+        }
+
         if (status === "idle" || status === "gameover" || status === "finished") {
           if (e.code === "Space" || e.code === "Enter") {
             this.game.start();
-          } else if (e.code === "Digit1") {
-            this.uiActions.setMode("endless");
-          } else if (e.code === "Digit2") {
-            this.uiActions.setMode("sprint");
           }
           return;
         }
@@ -2198,6 +2404,9 @@
           case "ShiftLeft":
           case "ShiftRight":
             this.game.hold();
+            break;
+          case "KeyE":
+            this.game.activateFever();
             break;
         }
       });
@@ -2246,6 +2455,10 @@
 
     triggerTouchAction(action) {
       const status = this.game.status;
+      if (action === "fever") {
+        this.game.activateFever();
+        return;
+      }
       if (status === "idle" || status === "gameover" || status === "finished") {
         this.game.start();
         return;
@@ -2278,7 +2491,7 @@
     }
 
     bindTouch() {
-      const buttons = document.querySelectorAll(".touch-btn[data-action]");
+      const buttons = document.querySelectorAll(".touch-controls [data-action]");
       buttons.forEach((btn) => {
         const action = btn.dataset.action;
         const repeatable = action === "left" || action === "right" || action === "down";
@@ -2341,51 +2554,87 @@
     }
   }
 
+  const SCORE_SLOTS = { hero: "分數", time: "時間", combo: "連擊", lines: "行數", level: "等級" };
+
   const MODE_COPY = {
     endless: {
       name: "經典無盡",
-      intro: "疊到頂端才結束，每消 10 行升一級，速度越來越快。",
-      slots: { hero: "分數", a: "等級", b: "消行", c: "最高分" },
-      progress: "升級進度"
+      tag: "CLASSIC",
+      intro: "疊到頂端才結束，每消 10 行升一級。沒有特殊方塊，純比技術。",
+      slots: SCORE_SLOTS
     },
     sprint: {
       name: "40 行競速",
-      intro: "用最短時間消掉 40 行，計時精確到毫秒。",
-      slots: { hero: "時間", a: "剩餘", b: "每秒方塊", c: "最佳" },
-      progress: "完成進度"
+      tag: "SPRINT",
+      intro: "用最短時間消掉 40 行，計時到毫秒。沒有特殊方塊，也沒有 FEVER。",
+      slots: { hero: "時間", time: "每秒方塊", combo: "連擊", lines: "剩餘行數", level: "最佳紀錄" }
+    },
+    items: {
+      name: "道具狂熱",
+      tag: "ITEMS",
+      intro: "炸彈、貫穿、稜鏡會隨機出現，還能連鎖引爆。",
+      slots: SCORE_SLOTS
+    },
+    daily: {
+      name: "每日挑戰",
+      tag: "DAILY",
+      intro: "",
+      slots: SCORE_SLOTS
     }
   };
+
+  function formatClock(ms) {
+    const total = Math.floor(Math.max(0, ms) / 1000);
+    return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
+  }
+
+  function shortDate(key) {
+    const parts = key.split("-");
+    return `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}`;
+  }
 
   document.addEventListener("DOMContentLoaded", () => {
     const $ = (id) => document.getElementById(id);
     const dom = {
       root: document.documentElement,
+      shell: document.querySelector(".app-shell"),
+      cabinet: document.querySelector(".cabinet"),
+      layout: document.querySelector(".game-layout"),
       boardCanvas: $("board-canvas"),
       boardWrap: document.querySelector(".board-wrap"),
       holdCanvas: $("hold-canvas"),
-      nextCanvas: $("next-canvas"),
-      levelProgress: document.querySelector(".level-progress"),
-      levelProgressLabel: $("level-progress-label"),
+      nextCanvases: [$("next-canvas-1"), $("next-canvas-2"), $("next-canvas-3")],
+      levelPanel: document.querySelector(".level-panel"),
       levelProgressFill: $("level-progress-fill"),
       levelProgressText: $("level-progress-text"),
+      modeTag: $("mode-tag"),
+      levelTag: $("level-tag"),
+      status: $("board-status"),
+      statusText: $("status-text"),
+      fever: $("fever"),
+      feverFill: $("fever-fill"),
+      feverTrack: document.querySelector(".fever-track"),
+      touchFever: $("touch-fever"),
       overlay: $("board-overlay"),
       overlayBadge: $("overlay-badge"),
       overlayTitle: $("overlay-title"),
       overlaySubtitle: $("overlay-subtitle"),
       overlayScore: $("overlay-score"),
       overlayMeta: $("overlay-meta"),
+      overlayHint: $("overlay-hint"),
       modeSwitch: $("mode-switch"),
-      recEndless: $("rec-endless"),
-      recSprint: $("rec-sprint"),
+      modeWarning: $("mode-warning"),
       btnStart: $("btn-start"),
       btnPause: $("btn-pause"),
       btnRestart: $("btn-restart"),
       btnSound: $("btn-sound"),
       btnMusic: $("btn-music"),
       btnTheme: $("btn-theme"),
+      btnMode: $("btn-mode"),
+      btnCopy: $("btn-copy"),
+      btnShare: $("btn-share"),
       banner: $("action-banner"),
       challengeNote: $("challenge-note"),
-      btnShare: $("btn-share"),
       shareStatus: $("share-status"),
       bannerTitle: $("banner-title"),
       bannerSub: $("banner-sub"),
@@ -2393,26 +2642,26 @@
       slotValues: {}
     };
 
-    ["hero", "a", "b", "c"].forEach((slot) => {
+    ["hero", "time", "combo", "lines", "level"].forEach((slot) => {
       dom.slotLabels[slot] = document.querySelectorAll(`[data-slot="${slot}-label"]`);
       dom.slotValues[slot] = document.querySelectorAll(`[data-slot="${slot}"]`);
     });
 
-    const modeButtons = dom.modeSwitch
-      ? Array.from(dom.modeSwitch.querySelectorAll("[data-mode]"))
-      : [];
+    const modeButtons = Array.from(dom.modeSwitch.querySelectorAll("[data-mode]"));
+    const compactQuery = window.matchMedia("(max-width: 767px)");
+    const touchQuery = window.matchMedia("(pointer: coarse)");
 
     const sound = new SoundEngine();
     const music = new MusicEngine(sound);
-    const renderer = new Renderer(dom.boardCanvas, dom.holdCanvas, dom.nextCanvas);
+    const renderer = new Renderer(dom.boardCanvas, dom.holdCanvas, dom.nextCanvases);
     let game;
 
     const storedTheme = safeStorageGet(STORAGE.theme, "");
-    const prefersDark =
-      window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const prefersLight =
+      window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
     let currentTheme = storedTheme === "dark" || storedTheme === "light"
       ? storedTheme
-      : prefersDark ? "dark" : "light";
+      : prefersLight ? "light" : "dark";
 
     function applyTheme(theme, persist) {
       currentTheme = theme;
@@ -2420,7 +2669,7 @@
       if (persist) safeStorageSet(STORAGE.theme, theme);
       dom.btnTheme.textContent = theme === "dark" ? "淺色" : "深色";
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", theme === "dark" ? "#11151b" : "#f4f1ea");
+      if (meta) meta.setAttribute("content", theme === "dark" ? "#0b1022" : "#e9e4d8");
     }
 
     function restartAnimation(el, className) {
@@ -2471,24 +2720,29 @@
       dom.banner.classList.remove("visible");
     }
 
+    let dangerOn = false;
+
     function syncMusic() {
       const live = game.status === "playing" || game.status === "countdown";
       if (live && music.enabled && !sound.muted) {
-        music.setTempo(game.level, game.mode);
+        music.setTempo(game.level, game.mode, dangerOn);
         music.start();
       } else {
         music.stop();
       }
     }
 
+    function setToggle(btn, on) {
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.querySelector(".ctl-state").textContent = on ? "開" : "關";
+    }
+
     function syncMusicButton() {
-      dom.btnMusic.innerHTML = `音樂<span class="btn-state">：${music.enabled ? "開" : "關"}</span>`;
-      dom.btnMusic.classList.toggle("is-off", !music.enabled);
+      setToggle(dom.btnMusic, music.enabled);
     }
 
     function syncSoundButton() {
-      dom.btnSound.innerHTML = `音效<span class="btn-state">：${sound.muted ? "關" : "開"}</span>`;
-      dom.btnSound.classList.toggle("is-off", sound.muted);
+      setToggle(dom.btnSound, !sound.muted);
     }
 
     function setSlot(slot, value) {
@@ -2497,57 +2751,45 @@
       });
     }
 
-    function syncClock() {
-      if (game.mode !== "sprint") return;
-      setSlot("hero", formatTime(game.elapsedMs, 2));
-      const pps = game.piecesPerSecond();
-      setSlot("b", pps > 0 ? pps.toFixed(2) : "0.00");
+    function setText(el, value) {
+      if (el.textContent !== value) el.textContent = value;
     }
 
-    let recordFlashed = false;
-
-    function syncRecords() {
-      const endless = formatNumber(game.bestScore);
-      const sprint = formatTime(game.bestSprintMs, 3);
-      const live = game.status !== "idle";
-      if (dom.recEndless.textContent !== endless) {
-        dom.recEndless.textContent = endless;
-        if (live && game.isNewRecord && !recordFlashed) {
-          recordFlashed = true;
-          restartAnimation(dom.recEndless, "tick");
-        }
-      }
-      if (dom.recSprint.textContent !== sprint) {
-        dom.recSprint.textContent = sprint;
-        if (live) restartAnimation(dom.recSprint, "tick");
+    function syncClock() {
+      if (game.mode === "sprint") {
+        setSlot("hero", formatTime(game.elapsedMs, 2));
+        const pps = game.piecesPerSecond();
+        setSlot("time", pps > 0 ? pps.toFixed(2) : "0.00");
+      } else {
+        setSlot("time", formatClock(game.elapsedMs));
       }
     }
 
     function syncStats() {
       const copy = MODE_COPY[game.mode];
-      ["hero", "a", "b", "c"].forEach((slot) => {
-        dom.slotLabels[slot].forEach((el) => {
-          el.textContent = copy.slots[slot];
-        });
+      Object.keys(dom.slotLabels).forEach((slot) => {
+        dom.slotLabels[slot].forEach((el) => setText(el, copy.slots[slot]));
       });
-      dom.levelProgressLabel.textContent = copy.progress;
+      setSlot("combo", `${Math.max(0, game.combo)}x`);
+      setText(dom.modeTag, copy.name);
 
-      if (game.mode === "endless") {
+      if (game.isScoreMode()) {
         if (game.score === 0 || game.status !== "playing" || reducedMotion()) shownScore = game.score;
         setSlot("hero", formatNumber(Math.round(shownScore)));
-        setSlot("a", String(game.level));
-        setSlot("b", String(game.lines));
-        setSlot("c", formatNumber(game.bestScore));
+        setSlot("lines", String(game.lines));
+        setSlot("level", String(game.level));
         const linesInLevel = game.lines % 10;
         dom.levelProgressFill.style.width = `${linesInLevel * 10}%`;
-        dom.levelProgressText.textContent = `${linesInLevel} / 10 行`;
+        setText(dom.levelProgressText, `${linesInLevel} / 10 行`);
+        setText(dom.levelTag, `LV ${pad2(game.level)}`);
       } else {
-        setSlot("a", `${CONFIG.SPRINT_LINES - game.lines}`);
-        setSlot("c", formatTime(game.bestSprintMs, 2));
+        setSlot("lines", String(CONFIG.SPRINT_LINES - game.lines));
+        setSlot("level", formatTime(game.bestSprintMs, 2));
         dom.levelProgressFill.style.width = `${(game.lines / CONFIG.SPRINT_LINES) * 100}%`;
-        dom.levelProgressText.textContent = `${game.lines} / ${CONFIG.SPRINT_LINES} 行`;
-        syncClock();
+        setText(dom.levelProgressText, `${game.lines} / ${CONFIG.SPRINT_LINES} 行`);
+        setText(dom.levelTag, `${pad2(game.lines)} / 40`);
       }
+      syncClock();
     }
 
     function syncModeSwitch() {
@@ -2556,7 +2798,6 @@
         btn.setAttribute("aria-checked", active ? "true" : "false");
         btn.tabIndex = active ? 0 : -1;
       });
-      dom.modeSwitch.dataset.active = game.mode;
     }
 
     function showOverlay(show) {
@@ -2573,8 +2814,24 @@
       overlayHoldUntil = performance.now() + ms;
     }
 
+    function introFor(mode) {
+      if (mode === "daily") {
+        return `今天（${shortDate(dailyKey())}）大家的方塊順序都一樣，打完複製戰績貼到群組比。`;
+      }
+      return MODE_COPY[mode].intro;
+    }
+
+    function bestText() {
+      if (game.mode === "sprint") {
+        return game.bestSprintMs ? `個人最佳 ${formatTime(game.bestSprintMs, 3)}` : "";
+      }
+      if (game.bestScore <= 0) return "";
+      return game.mode === "daily"
+        ? `今天最佳 ${formatNumber(game.bestScore)}`
+        : `最高分 ${formatNumber(game.bestScore)}`;
+    }
+
     function syncOverlay() {
-      const copy = MODE_COPY[game.mode];
       const status = game.status;
       if (status === "gameover" || status === "finished") {
         const wait = overlayHoldUntil - performance.now();
@@ -2592,8 +2849,6 @@
       } else {
         overlayHoldUntil = 0;
       }
-      const canSwitch = status === "idle" || status === "gameover" || status === "finished";
-      dom.modeSwitch.hidden = !canSwitch;
 
       if (status === "playing" || status === "countdown") {
         showOverlay(false);
@@ -2606,30 +2861,34 @@
       showOverlay(true);
       dom.btnPause.disabled = status !== "paused";
       dom.btnPause.textContent = status === "paused" ? "繼續" : "暫停";
+      dom.modeWarning.hidden = status !== "paused";
+      dom.overlayHint.hidden = status === "paused";
       dom.overlayBadge.hidden = true;
       dom.overlayScore.hidden = true;
       dom.overlayMeta.hidden = true;
 
       if (status === "idle") {
         dom.overlayTitle.textContent = "準備開局";
-        dom.overlaySubtitle.textContent = copy.intro;
-        const best = game.mode === "endless"
-          ? (game.bestScore > 0 ? `最高分 ${formatNumber(game.bestScore)}` : "")
-          : (game.bestSprintMs ? `個人最佳 ${formatTime(game.bestSprintMs, 3)}` : "");
+        dom.overlaySubtitle.textContent = introFor(game.mode);
+        const best = bestText();
         dom.overlayMeta.textContent = best;
         dom.overlayMeta.hidden = !best;
         dom.btnStart.textContent = "開始遊戲";
       } else if (status === "paused") {
         dom.overlayTitle.textContent = "暫停中";
-        dom.overlaySubtitle.textContent = "按 P 或下方按鈕繼續。";
+        dom.overlaySubtitle.textContent = "按 P 或下面的按鈕繼續，也可以在上面換模式。";
         dom.btnStart.textContent = "繼續遊戲";
       } else if (status === "gameover") {
-        dom.overlayBadge.hidden = !(game.mode === "endless" && game.isNewRecord);
-        if (game.mode === "endless") {
-          dom.overlayTitle.textContent = "遊戲結束";
-          dom.overlaySubtitle.textContent = "按 R 可以立刻再來一局。";
+        if (game.isScoreMode()) {
+          dom.overlayBadge.hidden = !game.isNewRecord;
+          dom.overlayTitle.textContent = game.mode === "daily"
+            ? `每日挑戰 ${shortDate(game.dailyDate)}`
+            : "遊戲結束";
+          dom.overlaySubtitle.textContent = game.mode === "daily"
+            ? "按「複製戰績」貼到群組，看誰今天最高。"
+            : "按 R 可以立刻再來一局。";
           dom.overlayScore.textContent = formatNumber(game.score);
-          dom.overlayMeta.textContent = `消行 ${game.lines} · 等級 ${game.level}`;
+          dom.overlayMeta.textContent = `消行 ${game.lines} · 等級 ${game.level} · 最高連擊 ${game.maxCombo}`;
         } else {
           dom.overlayTitle.textContent = "差一點";
           dom.overlaySubtitle.textContent = `還剩 ${CONFIG.SPRINT_LINES - game.lines} 行就完成了。`;
@@ -2657,9 +2916,11 @@
 
     function challengeResult() {
       if (game.status === "finished") return Math.round(game.elapsedMs);
-      if (game.status === "gameover" && game.mode === "endless") return game.score;
+      if (game.status === "gameover" && game.isScoreMode()) return game.score;
       return null;
     }
+
+    let lastOverlayStatus = "";
 
     function syncChallenge(status) {
       const ch = game.challenge;
@@ -2694,21 +2955,57 @@
       dom.challengeNote.classList.toggle("is-win", won);
       dom.challengeNote.textContent = note;
       dom.challengeNote.hidden = !note;
-      dom.btnShare.hidden = challengeResult() === null;
+      const hasResult = challengeResult() !== null;
+      dom.btnCopy.hidden = !hasResult;
+      dom.btnShare.hidden = !hasResult || game.mode === "daily";
       if (status !== lastOverlayStatus) {
         dom.shareStatus.hidden = true;
         lastOverlayStatus = status;
       }
     }
 
-    let lastOverlayStatus = "";
+    const MODE_PARAM = { endless: "e", sprint: "s", items: "i", daily: "e" };
+    const PARAM_MODE = { e: "endless", s: "sprint", i: "items" };
+
+    function pageUrl() {
+      return `${location.origin}${location.pathname}`;
+    }
 
     function buildChallengeUrl() {
       const params = new URLSearchParams();
       params.set("c", (game.seed >>> 0).toString(36));
-      params.set("m", game.mode === "sprint" ? "s" : "e");
+      params.set("m", MODE_PARAM[game.mode]);
       params.set("r", String(challengeResult()));
-      return `${location.origin}${location.pathname}?${params.toString()}`;
+      return `${pageUrl()}?${params.toString()}`;
+    }
+
+    function say(msg) {
+      dom.shareStatus.textContent = msg;
+      dom.shareStatus.hidden = false;
+    }
+
+    function resultSummary() {
+      const name = MODE_COPY[game.mode].name;
+      if (game.mode === "sprint") {
+        if (game.status === "finished") {
+          return `落塊 ${name}｜${formatTime(game.elapsedMs, 3)}｜方塊 ${game.piecesPlaced}｜每秒 ${game.piecesPerSecond().toFixed(2)} 個`;
+        }
+        return `落塊 ${name}｜消了 ${game.lines} 行，還差 ${CONFIG.SPRINT_LINES - game.lines} 行`;
+      }
+      const title = game.mode === "daily" ? `${name} ${game.dailyDate}` : name;
+      return `落塊 ${title}｜${formatNumber(game.score)} 分｜消行 ${game.lines}｜等級 ${game.level}｜最高連擊 ${game.maxCombo}`;
+    }
+
+    async function copyResult() {
+      if (challengeResult() === null) return;
+      const link = game.mode === "daily" ? `${pageUrl()}?mode=daily` : buildChallengeUrl();
+      const text = `${resultSummary()}\n${link}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        say("戰績已複製，貼到群組就能比。");
+      } catch (_err) {
+        say(text);
+      }
     }
 
     async function shareChallenge() {
@@ -2717,12 +3014,8 @@
       const url = buildChallengeUrl();
       const text = game.mode === "sprint"
         ? `我在落塊 40 行競速跑了 ${formatTime(result, 3)}，用同一組方塊來挑戰我：`
-        : `我在落塊經典無盡拿了 ${formatNumber(result)} 分，用同一組方塊來挑戰我：`;
-      const say = (msg) => {
-        dom.shareStatus.textContent = msg;
-        dom.shareStatus.hidden = false;
-      };
-      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+        : `我在落塊${MODE_COPY[game.mode].name}拿了 ${formatNumber(result)} 分，用同一組方塊來挑戰我：`;
+      if (navigator.share && touchQuery.matches) {
         try {
           await navigator.share({ title: "落塊 Blockfall", text, url });
           return;
@@ -2732,38 +3025,108 @@
       }
       try {
         await navigator.clipboard.writeText(`${text}${url}`);
-        say("連結已複製，貼給朋友就能挑戰。");
+        say("戰帖連結已複製，貼給朋友就能挑戰。");
       } catch (_err) {
         say(url);
       }
     }
 
-    function readChallengeFromUrl() {
+    function readLinkParams() {
       const params = new URLSearchParams(location.search);
       const c = params.get("c");
       const m = params.get("m");
       const r = params.get("r");
-      if (!c || !/^[0-9a-z]{1,7}$/.test(c) || (m !== "s" && m !== "e")) return null;
+      const plain = params.get("mode");
+      if (!c && MODES.includes(plain)) return { mode: plain, challenge: null };
+      if (!c || !/^[0-9a-z]{1,7}$/.test(c) || !PARAM_MODE[m]) return null;
       const seed = parseInt(c, 36);
       if (!(seed >= 0 && seed <= 0xffffffff)) return null;
       let target = null;
       if (r && /^\d{1,9}$/.test(r)) {
         target = parseInt(r, 10);
         if (m === "s" && target < 1000) target = null;
+        if (m !== "s" && target <= 0) target = null;
       }
-      return { seed, mode: m === "s" ? "sprint" : "endless", target };
+      const mode = PARAM_MODE[m];
+      return { mode, challenge: { seed, mode, target } };
+    }
+
+    let lastStatusKey = "";
+
+    function setStatus(text, tone) {
+      const key = `${tone}|${text}`;
+      if (key === lastStatusKey) return;
+      lastStatusKey = key;
+      dom.statusText.textContent = text;
+      if (tone) dom.status.dataset.tone = tone;
+      else delete dom.status.dataset.tone;
+    }
+
+    function currentRune() {
+      return game.current && game.status === "playing" ? runeOf(game.current.matrix) : null;
+    }
+
+    function syncStatus() {
+      const status = game.status;
+      const copy = MODE_COPY[game.mode];
+      if (status === "idle" && game.mode === "daily" && dailyKey() !== game.dailyDate) {
+        game.dailyDate = dailyKey();
+        game.loadBest();
+        game.initialBestScore = game.bestScore;
+        syncOverlay();
+      }
+      if (status === "idle") {
+        setStatus(game.mode === "daily" ? `${copy.name} ${shortDate(dailyKey())}：按開始` : `${copy.name}：按開始`, "");
+        return;
+      }
+      if (status === "countdown") return setStatus("準備……", "");
+      if (status === "paused") return setStatus("暫停中", "");
+      if (status === "gameover" || status === "finished") return setStatus(status === "finished" ? "完成！" : "這局結束了", "");
+      if (game.feverMs > 0) {
+        return setStatus(`FEVER 中：得分 2 倍，剩 ${(game.feverMs / 1000).toFixed(1)} 秒`, "fever");
+      }
+      const rune = currentRune();
+      if (rune) return setStatus(`這顆帶${RUNES[rune].name}：${RUNES[rune].hint}`, "rune");
+      if (game.feverEnabled() && game.fever >= 100) {
+        return setStatus(touchQuery.matches ? "FEVER 滿了，點 FEVER 發動" : "FEVER 滿了，按 E 發動", "fever");
+      }
+      if (dangerOn) return setStatus("快堆滿了，小心", "danger");
+      if (game.mode === "items") return setStatus("道具狂熱：特殊方塊會隨機出現", "");
+      if (game.mode === "daily") return setStatus(`每日挑戰 ${shortDate(game.dailyDate)}：大家的方塊都一樣`, "");
+      return setStatus(copy.name, "");
+    }
+
+    let lastFeverKey = "";
+
+    function syncFever() {
+      const enabled = game.feverEnabled();
+      const ready = enabled && game.status === "playing" && game.fever >= 100 && game.feverMs === 0;
+      const active = game.feverMs > 0;
+      const level = enabled ? Math.max(0, Math.min(1, game.fever / 100)) : 0;
+      const key = `${enabled}|${ready}|${active}|${level.toFixed(3)}`;
+      if (key === lastFeverKey) return;
+      lastFeverKey = key;
+      dom.fever.classList.toggle("is-off", !enabled);
+      dom.fever.classList.toggle("is-ready", ready);
+      dom.fever.classList.toggle("is-active", active);
+      dom.fever.style.setProperty("--fever", level.toFixed(3));
+      dom.feverTrack.setAttribute("aria-valuenow", String(Math.round(level * 100)));
+      dom.touchFever.disabled = !ready;
+      dom.touchFever.classList.toggle("is-off", !enabled);
+      dom.boardWrap.classList.toggle("is-fever", active);
     }
 
     function syncUI() {
       syncStats();
-      syncRecords();
       syncModeSwitch();
       syncOverlay();
       syncMusic();
+      syncStatus();
+      syncFever();
     }
 
     function onFeedback(info) {
-      if (game.mode === "endless" && info.points > 0) {
+      if (game.isScoreMode() && info.points > 0) {
         renderer.fx.popup(
           `+${formatNumber(info.points)}`,
           info.centerRow,
@@ -2782,18 +3145,16 @@
           restartAnimation(dom.boardWrap, "shake");
         }
       }
-      if (game.mode === "endless") {
+      if (game.isScoreMode()) {
         dom.slotValues.hero.forEach((el) => restartAnimation(el, "tick"));
       }
     }
 
-    const runesShown = new Set();
     let justHardDropped = false;
     let shownScore = 0;
-    let dangerOn = false;
 
     function syncScoreTween(dt) {
-      if (game.mode !== "endless") return;
+      if (!game.isScoreMode()) return;
       const target = game.score;
       if (shownScore === target) return;
       if (reducedMotion() || target < shownScore) {
@@ -2808,13 +3169,14 @@
     function syncDanger() {
       let danger = false;
       if (game.status === "playing" || game.status === "gameover") {
-        for (let r = CONFIG.HIDDEN_ROWS; r < CONFIG.HIDDEN_ROWS + 4 && !danger; r++) {
+        for (let r = CONFIG.HIDDEN_ROWS; r < CONFIG.HIDDEN_ROWS + 7 && !danger; r++) {
           if (game.board[r].some((cell) => cell !== null)) danger = true;
         }
       }
       if (danger !== dangerOn) {
         dangerOn = danger;
         dom.boardWrap.classList.toggle("danger", danger);
+        syncMusic();
       }
     }
 
@@ -2834,8 +3196,9 @@
         renderer.fx.impact(info.cells, info.type, false);
       },
       gameOver: () => {
-        holdOverlay(game.mode === "endless" && game.isNewRecord ? 1100 : 750);
-        if (game.mode === "endless" && game.isNewRecord) renderer.fx.celebrate();
+        const record = game.isScoreMode() && game.isNewRecord;
+        holdOverlay(record ? 1100 : 750);
+        if (record) renderer.fx.celebrate();
       },
       clearStart: (info) => {
         renderer.fx.burstRows(info.rows, info.cells, info.count >= 4 || info.isTSpin ? 1.6 : 1);
@@ -2843,8 +3206,8 @@
       levelUp: (level) => {
         renderer.fx.flash("#e55b3c", 0.12);
         showBanner({ title: `等級 ${level}`, sub: "速度提升", tier: "level", tone: "neutral" }, true);
-        dom.slotValues.a.forEach((el) => restartAnimation(el, "tick"));
-        restartAnimation(dom.levelProgress, "flash");
+        dom.slotValues.level.forEach((el) => restartAnimation(el, "tick"));
+        restartAnimation(dom.levelPanel, "flash");
       },
       finish: () => {
         holdOverlay(1100);
@@ -2852,15 +3215,24 @@
         dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS.perfect);
         restartAnimation(dom.boardWrap, "pulse-major");
       },
-      runeSpawn: (kind) => {
-        if (runesShown.has(kind)) return;
-        runesShown.add(kind);
-        showBanner({ title: `特殊方塊：${RUNES[kind].name}`, sub: RUNES[kind].hint, tier: "minor", tone: "neutral" }, true);
-      },
       runeBlast: (info) => {
         renderer.fx.burstCells(info.cells);
         renderer.fx.flash(TONE_COLORS[RUNES[info.fired[0].kind].tone], 0.24);
         restartAnimation(dom.boardWrap, "shake");
+      },
+      feverReady: () => {
+        syncFever();
+      },
+      feverStart: (info) => {
+        if (info.hadBlocks) renderer.fx.burstRows([info.row], [info.cells], 1.4);
+        renderer.fx.flash(TONE_COLORS.perfect, 0.26);
+        dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS.perfect);
+        restartAnimation(dom.boardWrap, "pulse-major");
+        restartAnimation(dom.boardWrap, "shake");
+        showBanner({ title: "FEVER", sub: "8 秒內得分 2 倍", tier: "major", tone: "perfect" }, false);
+      },
+      feverEnd: () => {
+        syncFever();
       },
       challengeExit: () => {
         if (location.search && window.history && history.replaceState) {
@@ -2870,12 +3242,11 @@
       start: () => {
         renderer.fx.reset();
         music.reset();
-        runesShown.clear();
         shownScore = 0;
-        recordFlashed = false;
-        setSlot("hero", game.mode === "endless" ? "0" : formatTime(0, 2));
+        setSlot("hero", game.isScoreMode() ? "0" : formatTime(0, 2));
         justHardDropped = false;
         hideBanner();
+        dom.shareStatus.hidden = true;
         dom.boardWrap.classList.remove("pulse-major", "shake", "drop-bump");
       }
     });
@@ -2884,6 +3255,11 @@
       if (e.animationName === "board-shake") dom.boardWrap.classList.remove("shake");
       if (e.animationName === "board-drop-bump") dom.boardWrap.classList.remove("drop-bump");
     });
+
+    function focusModeSwitch() {
+      const active = modeButtons.find((btn) => btn.dataset.mode === game.mode);
+      if (active && !compactQuery.matches) active.focus();
+    }
 
     const uiActions = {
       toggleSound: () => {
@@ -2897,8 +3273,17 @@
         syncMusic();
       },
       setMode: (mode) => {
-        game.setMode(mode);
+        if (mode === game.mode) return;
+        const wasPaused = game.status === "paused";
+        game.setMode(mode, wasPaused);
         renderer.fx.reset();
+        hideBanner();
+        if (wasPaused) focusModeSwitch();
+      },
+      openModes: () => {
+        if (game.status === "countdown") return;
+        if (game.status === "playing") game.togglePause();
+        focusModeSwitch();
       }
     };
 
@@ -2938,60 +3323,121 @@
       applyTheme(currentTheme === "dark" ? "light" : "dark", true);
     });
 
+    dom.btnMode.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      uiActions.openModes();
+    });
+
     modeButtons.forEach((btn) => {
       btn.addEventListener("click", () => uiActions.setMode(btn.dataset.mode));
       btn.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = modeButtons.indexOf(btn);
-          const next = modeButtons[(idx + (e.key === "ArrowRight" ? 1 : modeButtons.length - 1)) % modeButtons.length];
-          uiActions.setMode(next.dataset.mode);
-          next.focus();
-        }
+        const step = { ArrowLeft: -1, ArrowUp: -2, ArrowRight: 1, ArrowDown: 2 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = modeButtons.indexOf(btn);
+        const next = modeButtons[(idx + step + modeButtons.length) % modeButtons.length];
+        uiActions.setMode(next.dataset.mode);
+        next.focus();
       });
     });
 
-    const linkChallenge = readChallengeFromUrl();
-    if (linkChallenge) {
-      game.setMode(linkChallenge.mode);
-      game.challenge = linkChallenge;
-    }
+    dom.btnCopy.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      copyResult();
+    });
 
     dom.btnShare.addEventListener("click", (e) => {
       e.currentTarget.blur();
       shareChallenge();
     });
 
-    const touchQuery = window.matchMedia("(pointer: coarse)");
+    const link = readLinkParams();
+    if (link) {
+      game.setMode(link.mode);
+      if (link.challenge) game.challenge = link.challenge;
+    }
+
+    function shellContentHeight() {
+      const shellStyle = getComputedStyle(dom.shell);
+      const gap = parseFloat(shellStyle.rowGap) || 0;
+      let total = parseFloat(shellStyle.paddingTop) + parseFloat(shellStyle.paddingBottom);
+      let visible = 0;
+      Array.from(dom.shell.children).forEach((el) => {
+        if (getComputedStyle(el).display === "none") return;
+        visible += 1;
+        total += el.offsetHeight;
+      });
+      return total + gap * Math.max(0, visible - 1);
+    }
+
+    function fitMobileBoard() {
+      dom.root.style.setProperty("--board-w", "300px");
+      const boardH = dom.boardCanvas.offsetHeight;
+      const rest = shellContentHeight() - boardH;
+      const byHeight = (window.innerHeight - rest - 2) / 2;
+      const boardRow = dom.boardCanvas.closest(".board-row");
+      const feverW = dom.fever.offsetWidth + (parseFloat(getComputedStyle(boardRow).columnGap) || 0);
+      const frameW = dom.boardWrap.offsetWidth - dom.boardCanvas.offsetWidth;
+      const cabinetPad = dom.cabinet.offsetWidth - dom.layout.offsetWidth;
+      const shellPad = parseFloat(getComputedStyle(dom.shell).paddingLeft) * 2;
+      const layoutStyle = getComputedStyle(dom.layout);
+      let sideW = 0;
+      if (layoutStyle.gridTemplateAreas.includes("hold board next")) {
+        const colGap = parseFloat(layoutStyle.columnGap) || 0;
+        sideW = document.querySelector(".hold-card").offsetWidth + document.querySelector(".next-card").offsetWidth + colGap * 2;
+      }
+      const byWidth = window.innerWidth - shellPad - cabinetPad - sideW - feverW - frameW - 2;
+      const width = Math.max(120, Math.floor(Math.min(300, byHeight, byWidth)));
+      dom.root.style.setProperty("--board-w", `${width}px`);
+    }
 
     function fitLayout() {
       let zoom = 1;
-      if (!renderer.compactQuery.matches) {
-        const reserved = touchQuery.matches ? 270 : 196;
-        const byHeight = (window.innerHeight - reserved) / 616;
-        const byWidth = (window.innerWidth - 48) / 760;
-        zoom = Math.max(0.7, Math.min(1.8, byHeight, byWidth));
+      if (compactQuery.matches) {
+        dom.root.style.setProperty("--layout-zoom", "1");
+        fitMobileBoard();
+      } else {
+        dom.root.style.removeProperty("--board-w");
+        dom.root.style.setProperty("--layout-zoom", "1");
+        const layout = dom.layout.getBoundingClientRect();
+        const shellStyle = getComputedStyle(dom.shell);
+        const gap = parseFloat(shellStyle.rowGap) || 0;
+        let other = parseFloat(shellStyle.paddingTop) + parseFloat(shellStyle.paddingBottom);
+        let visible = 0;
+        Array.from(dom.shell.children).forEach((el) => {
+          if (getComputedStyle(el).display === "none") return;
+          visible += 1;
+          if (el !== dom.cabinet) other += el.offsetHeight;
+        });
+        other += gap * Math.max(0, visible - 1);
+        const cabinetExtraH = dom.cabinet.offsetHeight - layout.height;
+        const cabinetExtraW = dom.cabinet.offsetWidth - layout.width;
+        const byHeight = (window.innerHeight - other - cabinetExtraH - 2) / layout.height;
+        const byWidth = (window.innerWidth - 40 - cabinetExtraW - 2) / layout.width;
+        zoom = Math.max(0.6, Math.min(1.8, byHeight, byWidth));
       }
       dom.root.style.setProperty("--layout-zoom", zoom.toFixed(3));
       renderer.resize();
     }
 
     let fitQueued = false;
-    window.addEventListener("resize", () => {
+    function queueFit() {
       if (fitQueued) return;
       fitQueued = true;
       requestAnimationFrame(() => {
         fitQueued = false;
         fitLayout();
       });
-    });
-    fitLayout();
+    }
+    window.addEventListener("resize", queueFit);
+    if (compactQuery.addEventListener) compactQuery.addEventListener("change", queueFit);
 
     applyTheme(currentTheme, false);
     syncSoundButton();
     syncMusicButton();
     syncUI();
+    fitLayout();
     renderer.render(game, 0);
 
     let lastTime = performance.now();
@@ -3006,12 +3452,14 @@
       syncClock();
       syncScoreTween(raw);
       syncDanger();
+      syncStatus();
+      syncFever();
       renderer.render(game, dt);
 
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
 
-    window.Blockfall = { game, renderer, sound, input, CONFIG };
+    window.Blockfall = { game, renderer, sound, music, input, CONFIG };
   });
 })();
