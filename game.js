@@ -358,7 +358,7 @@
       const now = ctx.currentTime;
       this.bus.gain.cancelScheduledValues(now);
       this.bus.gain.setValueAtTime(this.bus.gain.value, now);
-      this.bus.gain.linearRampToValueAtTime(0.16, now + 0.4);
+      this.bus.gain.linearRampToValueAtTime(0.42, now + 0.4);
       this.nextTime = now + 0.06;
       this.timer = setInterval(() => this.schedule(ctx), 25);
     }
