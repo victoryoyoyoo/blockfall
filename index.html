@@ -19,7 +19,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="top-bar">
+    <header class="top-bar enter" style="--i: 0">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 24 16" aria-hidden="true">
           <rect x="0" y="0" width="7.4" height="7.4" rx="1.4" fill="#9b5de5"/>
@@ -38,7 +38,7 @@
       </div>
     </header>
 
-    <section class="mobile-hud" aria-label="遊戲狀態">
+    <section class="mobile-hud enter" style="--i: 1" aria-label="遊戲狀態">
       <div class="mobile-stat">
         <span class="stat-label" data-slot="hero-label">分數</span>
         <span class="stat-value" data-slot="hero">0</span>
@@ -59,7 +59,7 @@
 
     <main class="game-layout">
       <aside class="side-panel left-panel">
-        <section class="panel-card hold-card">
+        <section class="panel-card hold-card enter" style="--i: 2">
           <div class="card-head">
             <h2 class="card-title">保留</h2>
             <span class="key-hint">C / Shift</span>
@@ -69,7 +69,7 @@
           </div>
         </section>
 
-        <section class="panel-card stats-card">
+        <section class="panel-card stats-card enter" style="--i: 3">
           <div class="stat-hero">
             <span class="stat-label" data-slot="hero-label">分數</span>
             <span class="stat-hero-value" data-slot="hero">0</span>
@@ -98,7 +98,7 @@
         </section>
       </aside>
 
-      <section class="board-stage" aria-label="主遊戲區">
+      <section class="board-stage enter" style="--i: 1" aria-label="主遊戲區">
         <div class="board-wrap">
           <canvas id="board-canvas" width="300" height="600" aria-label="遊戲棋盤"></canvas>
           <div id="action-banner" class="action-banner" aria-live="polite">
@@ -128,7 +128,7 @@
       </section>
 
       <aside class="side-panel right-panel">
-        <section class="panel-card next-card">
+        <section class="panel-card next-card enter" style="--i: 2">
           <div class="card-head">
             <h2 class="card-title">接下來</h2>
           </div>
@@ -137,7 +137,7 @@
           </div>
         </section>
 
-        <section class="panel-card records-card" aria-label="個人紀錄">
+        <section class="panel-card records-card enter" style="--i: 3" aria-label="個人紀錄">
           <h2 class="card-title">個人紀錄</h2>
           <div class="stat-row">
             <span class="stat-label">無盡最高分</span>
@@ -151,7 +151,7 @@
       </aside>
     </main>
 
-    <section class="controls-strip" aria-label="鍵盤操作說明">
+    <section class="controls-strip enter" style="--i: 4" aria-label="鍵盤操作說明">
       <ul class="controls-list">
         <li><span class="keys"><kbd>←</kbd><kbd>→</kbd></span>移動</li>
         <li><span class="keys"><kbd>↑</kbd><kbd>X</kbd></span>右轉</li>
@@ -164,7 +164,7 @@
       </ul>
     </section>
 
-    <section class="touch-controls" aria-label="觸控操作按鈕">
+    <section class="touch-controls enter" style="--i: 3" aria-label="觸控操作按鈕">
       <div class="touch-group touch-dpad">
         <button class="touch-btn" type="button" data-action="left" aria-label="向左移動">◀</button>
         <button class="touch-btn" type="button" data-action="down" aria-label="軟降">▼</button>

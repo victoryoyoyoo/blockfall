@@ -1152,6 +1152,71 @@ kbd {
   }
 }
 
+.enter {
+  animation: enter-up 460ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+.board-stage.enter {
+  animation-name: enter-board;
+  animation-duration: 560ms;
+}
+
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes enter-board {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+.mode-switch {
+  position: relative;
+}
+
+.mode-switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 8px) / 2);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border);
+  transition: transform 240ms var(--ease-out);
+}
+
+.mode-switch[data-active="sprint"]::before {
+  transform: translateX(calc(100% + 2px));
+}
+
+.mode-switch button {
+  position: relative;
+}
+
+.mode-switch button[aria-checked="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.share-status:not([hidden]) {
+  animation: fade-in 220ms var(--ease-out);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body,
   .icon-btn,
@@ -1172,6 +1237,18 @@ kbd {
   .primary-btn:active,
   .touch-btn:active {
     transform: none;
+  }
+
+  .enter,
+  .board-stage.enter {
+    animation: fade-in-plain 200ms ease both;
+    animation-delay: 0ms;
+  }
+
+  .mode-switch::before,
+  .share-status:not([hidden]) {
+    transition: none;
+    animation: none;
   }
 
   .board-wrap.drop-bump,
@@ -1418,5 +1495,11 @@ kbd {
     border-color: var(--accent-hover);
     color: #ffffff;
     font-size: 1rem;
+  }
+}
+
+@keyframes fade-in-plain {
+  from {
+    opacity: 0;
   }
 }

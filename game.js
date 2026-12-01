@@ -373,6 +373,7 @@
       this.piecesPlaced = 0;
       this.elapsedMs = 0;
       this.countdownMs = 0;
+      this.goMs = 0;
       this.gameOverMs = 0;
 
       this.holdType = null;
@@ -898,6 +899,10 @@
     }
 
     update(dtMs) {
+      if (this.goMs > 0) {
+        this.goMs = Math.max(0, this.goMs - dtMs);
+      }
+
       if (this.settle) {
         this.settle.age += dtMs;
         if (this.settle.age >= this.settle.life) this.settle = null;
@@ -921,6 +926,7 @@
         const after = Math.ceil(this.countdownMs / CONFIG.COUNTDOWN_STEP_MS);
         if (this.countdownMs <= 0) {
           this.countdownMs = 0;
+          this.goMs = 420;
           this.status = "playing";
           this.sound.play("go");
           this.spawnNext();
@@ -1498,6 +1504,8 @@
 
       if (game.status === "countdown") {
         this.renderCountdown(ctx, game, width, height);
+      } else if (game.goMs > 0) {
+        this.renderGo(ctx, game, width, height);
       }
     }
 
@@ -1521,12 +1529,43 @@
       ctx.restore();
     }
 
+    renderGo(ctx, game, width, height) {
+      const t = 1 - game.goMs / 420;
+      const still = reducedMotion();
+      ctx.save();
+      ctx.globalAlpha = still ? (t < 0.8 ? 1 : (1 - t) * 5) : Math.pow(1 - t, 1.6);
+      ctx.translate(width / 2, height / 2 - 10);
+      const k = still ? 1 : 1 + 0.18 * easeOutCubic(t);
+      ctx.scale(k, k);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 54px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
+      ctx.lineWidth = 6;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(12, 15, 20, 0.7)";
+      ctx.strokeText("開始", 0, 0);
+      ctx.fillStyle = "#f5d778";
+      ctx.fillText("開始", 0, 0);
+      ctx.restore();
+    }
+
     renderHold(game) {
       const ctx = this.holdCtx;
       ctx.clearRect(0, 0, 120, 96);
+      if (game.holdType !== this.lastHold) {
+        this.holdPopAt = this.lastHold === undefined || reducedMotion() ? 0 : performance.now();
+        this.lastHold = game.holdType;
+      }
       if (game.holdType) {
+        const age = this.holdPopAt ? performance.now() - this.holdPopAt : 999;
+        const pop = age < 220 ? 0.82 + 0.18 * easeOutBack(age / 220) : 1;
+        ctx.save();
+        ctx.translate(60, 48);
+        ctx.scale(pop, pop);
+        ctx.translate(-60, -48);
         const wide = !this.compactQuery.matches;
         this.drawPreviewPiece(ctx, game.holdType, 60, 48, 22, !game.canHold, wide ? "right" : null, 118);
+        ctx.restore();
       }
     }
 
@@ -1939,9 +1978,23 @@
       setSlot("b", pps > 0 ? pps.toFixed(2) : "0.00");
     }
 
+    let recordFlashed = false;
+
     function syncRecords() {
-      dom.recEndless.textContent = formatNumber(game.bestScore);
-      dom.recSprint.textContent = formatTime(game.bestSprintMs, 3);
+      const endless = formatNumber(game.bestScore);
+      const sprint = formatTime(game.bestSprintMs, 3);
+      const live = game.status !== "idle";
+      if (dom.recEndless.textContent !== endless) {
+        dom.recEndless.textContent = endless;
+        if (live && game.isNewRecord && !recordFlashed) {
+          recordFlashed = true;
+          restartAnimation(dom.recEndless, "tick");
+        }
+      }
+      if (dom.recSprint.textContent !== sprint) {
+        dom.recSprint.textContent = sprint;
+        if (live) restartAnimation(dom.recSprint, "tick");
+      }
     }
 
     function syncStats() {
@@ -1977,6 +2030,7 @@
         btn.setAttribute("aria-checked", active ? "true" : "false");
         btn.tabIndex = active ? 0 : -1;
       });
+      dom.modeSwitch.dataset.active = game.mode;
       dom.modeChip.textContent = MODE_COPY[game.mode].name;
       dom.root.dataset.mode = game.mode;
     }
@@ -2278,6 +2332,7 @@
       start: () => {
         renderer.fx.reset();
         shownScore = 0;
+        recordFlashed = false;
         setSlot("hero", game.mode === "endless" ? "0" : formatTime(0, 2));
         justHardDropped = false;
         hideBanner();
