@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>俄羅斯方塊｜經典無盡與 40 行競速</title>
+  <meta name="description" content="打開就能玩的網頁俄羅斯方塊。SRS 旋轉、7-bag、Hold、T-Spin 判定，支援經典無盡與 40 行競速兩種模式，桌機鍵盤與手機觸控都順手。">
+  <meta name="theme-color" content="#f4f1ea">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="俄羅斯方塊｜經典無盡與 40 行競速">
+  <meta property="og:description" content="打開就能玩，不用安裝。你的 40 行能跑進一分鐘嗎？">
+  <meta property="og:image" content="./assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23181d24'/%3E%3Crect x='5' y='9' width='7' height='7' rx='1.5' fill='%239b5de5'/%3E%3Crect x='12.5' y='9' width='7' height='7' rx='1.5' fill='%239b5de5'/%3E%3Crect x='20' y='9' width='7' height='7' rx='1.5' fill='%239b5de5'/%3E%3Crect x='12.5' y='16.5' width='7' height='7' rx='1.5' fill='%239b5de5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./game.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 16" aria-hidden="true">
+          <rect x="0" y="0" width="7.4" height="7.4" rx="1.4" fill="#9b5de5"/>
+          <rect x="8.3" y="0" width="7.4" height="7.4" rx="1.4" fill="#9b5de5"/>
+          <rect x="16.6" y="0" width="7.4" height="7.4" rx="1.4" fill="#9b5de5"/>
+          <rect x="8.3" y="8.3" width="7.4" height="7.4" rx="1.4" fill="#9b5de5"/>
+        </svg>
+        <h1 class="brand-title">俄羅斯方塊</h1>
+        <span id="mode-chip" class="mode-chip">經典無盡</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-theme" class="icon-btn" type="button" title="切換深色／淺色主題">深色</button>
+        <button id="btn-sound" class="icon-btn" type="button" aria-pressed="false" title="切換音效 (M)">音效：開</button>
+        <button id="btn-pause" class="icon-btn" type="button" disabled title="暫停 / 繼續 (P)">暫停</button>
+        <button id="btn-restart" class="icon-btn" type="button" title="重新開始 (R)">重來</button>
+      </div>
+    </header>
+
+    <section class="mobile-hud" aria-label="遊戲狀態">
+      <div class="mobile-stat">
+        <span class="stat-label" data-slot="hero-label">分數</span>
+        <span class="stat-value" data-slot="hero">0</span>
+      </div>
+      <div class="mobile-stat">
+        <span class="stat-label" data-slot="a-label">等級</span>
+        <span class="stat-value" data-slot="a">1</span>
+      </div>
+      <div class="mobile-stat">
+        <span class="stat-label" data-slot="b-label">消行</span>
+        <span class="stat-value" data-slot="b">0</span>
+      </div>
+      <div class="mobile-stat">
+        <span class="stat-label" data-slot="c-label">最高分</span>
+        <span class="stat-value" data-slot="c">0</span>
+      </div>
+    </section>
+
+    <main class="game-layout">
+      <aside class="side-panel left-panel">
+        <section class="panel-card hold-card">
+          <div class="card-head">
+            <h2 class="card-title">保留</h2>
+            <span class="key-hint">C / Shift</span>
+          </div>
+          <div class="mini-canvas-wrap">
+            <canvas id="hold-canvas" width="120" height="96" aria-label="保留方塊預覽"></canvas>
+          </div>
+        </section>
+
+        <section class="panel-card stats-card">
+          <div class="stat-hero">
+            <span class="stat-label" data-slot="hero-label">分數</span>
+            <span class="stat-hero-value" data-slot="hero">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label" data-slot="a-label">等級</span>
+            <span class="stat-value" data-slot="a">1</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label" data-slot="b-label">消行</span>
+            <span class="stat-value" data-slot="b">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label" data-slot="c-label">最高分</span>
+            <span class="stat-value" data-slot="c">0</span>
+          </div>
+          <div class="level-progress">
+            <div class="progress-meta">
+              <span id="level-progress-label">升級進度</span>
+              <span id="level-progress-text">0 / 10 行</span>
+            </div>
+            <div class="progress-track">
+              <div id="level-progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <section class="board-stage" aria-label="主遊戲區">
+        <div class="board-wrap">
+          <canvas id="board-canvas" width="300" height="600" aria-label="遊戲棋盤"></canvas>
+          <div id="action-banner" class="action-banner" aria-live="polite">
+            <span id="banner-title" class="banner-title"></span>
+            <span id="banner-sub" class="banner-sub" hidden></span>
+          </div>
+
+          <div id="board-overlay" class="board-overlay" role="dialog" aria-labelledby="overlay-title">
+            <div class="overlay-card">
+              <div id="mode-switch" class="mode-switch" role="radiogroup" aria-label="遊戲模式">
+                <button type="button" role="radio" data-mode="endless" aria-checked="true">經典無盡</button>
+                <button type="button" role="radio" data-mode="sprint" aria-checked="false">40 行競速</button>
+              </div>
+              <span id="overlay-badge" class="overlay-badge" hidden>新紀錄</span>
+              <h2 id="overlay-title" class="overlay-title">準備開局</h2>
+              <p id="overlay-subtitle" class="overlay-subtitle"></p>
+              <p id="overlay-score" class="overlay-score" hidden></p>
+              <p id="overlay-meta" class="overlay-meta" hidden></p>
+              <button id="btn-start" class="primary-btn" type="button">開始遊戲</button>
+              <p class="overlay-hint"><kbd>空白鍵</kbd> 開始 · <kbd>1</kbd> <kbd>2</kbd> 切換模式</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-panel right-panel">
+        <section class="panel-card next-card">
+          <div class="card-head">
+            <h2 class="card-title">接下來</h2>
+          </div>
+          <div class="mini-canvas-wrap next-canvas-wrap">
+            <canvas id="next-canvas" width="120" height="288" aria-label="接下來三個方塊"></canvas>
+          </div>
+        </section>
+
+        <section class="panel-card records-card" aria-label="個人紀錄">
+          <h2 class="card-title">個人紀錄</h2>
+          <div class="stat-row">
+            <span class="stat-label">無盡最高分</span>
+            <span id="rec-endless" class="stat-value">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">40 行最佳</span>
+            <span id="rec-sprint" class="stat-value">--</span>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <section class="controls-strip" aria-label="鍵盤操作說明">
+      <ul class="controls-list">
+        <li><span class="keys"><kbd>←</kbd><kbd>→</kbd></span>移動</li>
+        <li><span class="keys"><kbd>↑</kbd><kbd>X</kbd></span>右轉</li>
+        <li><span class="keys"><kbd>Z</kbd></span>左轉</li>
+        <li><span class="keys"><kbd>↓</kbd></span>軟降</li>
+        <li><span class="keys"><kbd>空白鍵</kbd></span>直落</li>
+        <li><span class="keys"><kbd>C</kbd></span>保留</li>
+        <li><span class="keys"><kbd>P</kbd></span>暫停</li>
+        <li><span class="keys"><kbd>R</kbd></span>重來</li>
+      </ul>
+    </section>
+
+    <section class="touch-controls" aria-label="觸控操作按鈕">
+      <div class="touch-group touch-dpad">
+        <button class="touch-btn" type="button" data-action="left" aria-label="向左移動">◀</button>
+        <button class="touch-btn" type="button" data-action="down" aria-label="軟降">▼</button>
+        <button class="touch-btn" type="button" data-action="right" aria-label="向右移動">▶</button>
+      </div>
+      <div class="touch-group touch-actions">
+        <button class="touch-btn" type="button" data-action="hold" aria-label="保留方塊">保留</button>
+        <button class="touch-btn" type="button" data-action="rotate-ccw" aria-label="逆時針旋轉">↺</button>
+        <button class="touch-btn" type="button" data-action="rotate-cw" aria-label="順時針旋轉">↻</button>
+        <button class="touch-btn touch-btn-accent" type="button" data-action="hard-drop" aria-label="瞬間落下">落</button>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,0 +1,1970 @@
+(function () {
+  "use strict";
+
+  const CONFIG = {
+    COLS: 10,
+    ROWS: 20,
+    HIDDEN_ROWS: 2,
+    CELL: 30,
+    DAS_MS: 150,
+    ARR_MS: 35,
+    SOFT_DROP_ARR_MS: 35,
+    LOCK_DELAY_MS: 500,
+    MAX_LOCK_RESETS: 15,
+    CLEAR_FLASH_MS: 210,
+    SPRINT_LINES: 40,
+    COUNTDOWN_STEP_MS: 520,
+    GAMEOVER_FADE_MS: 650
+  };
+
+  const STORAGE = {
+    best: "tetris_best_score_v1",
+    sprintBest: "tetris_sprint_best_ms_v1",
+    mode: "tetris_mode_v1",
+    muted: "tetris_muted_v1",
+    theme: "tetris_theme_v1"
+  };
+
+  const PIECE_TYPES = ["I", "O", "T", "S", "Z", "J", "L"];
+
+  const COLORS = {
+    I: { fill: "#38b6d4", light: "#7ad8ee", dark: "#22859d" },
+    O: { fill: "#e6b83a", light: "#f5d778", dark: "#b58b1f" },
+    T: { fill: "#9b5de5", light: "#c194f2", dark: "#6f37b3" },
+    S: { fill: "#43aa6f", light: "#77cf9b", dark: "#2c7c4e" },
+    Z: { fill: "#d94e34", light: "#ed836f", dark: "#a3331e" },
+    J: { fill: "#3d6fd6", light: "#739be8", dark: "#284da1" },
+    L: { fill: "#e5822b", light: "#f2ab69", dark: "#b35e15" },
+    X: { fill: "#3b424d", light: "#4d5561", dark: "#2b3139" }
+  };
+
+  const SHAPES = {
+    I: [
+      [0, 0, 0, 0],
+      [1, 1, 1, 1],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0]
+    ],
+    O: [
+      [0, 1, 1, 0],
+      [0, 1, 1, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0]
+    ],
+    T: [
+      [0, 1, 0],
+      [1, 1, 1],
+      [0, 0, 0]
+    ],
+    S: [
+      [0, 1, 1],
+      [1, 1, 0],
+      [0, 0, 0]
+    ],
+    Z: [
+      [1, 1, 0],
+      [0, 1, 1],
+      [0, 0, 0]
+    ],
+    J: [
+      [1, 0, 0],
+      [1, 1, 1],
+      [0, 0, 0]
+    ],
+    L: [
+      [0, 0, 1],
+      [1, 1, 1],
+      [0, 0, 0]
+    ]
+  };
+
+  const JLSTZ_KICKS = {
+    "0>1": [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]],
+    "1>0": [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]],
+    "1>2": [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]],
+    "2>1": [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]],
+    "2>3": [[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]],
+    "3>2": [[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]],
+    "3>0": [[0, 0], [-1, 0], [-1, 1], [0, -2], [-1, -2]],
+    "0>3": [[0, 0], [1, 0], [1, -1], [0, 2], [1, 2]]
+  };
+
+  const I_KICKS = {
+    "0>1": [[0, 0], [-2, 0], [1, 0], [-2, 1], [1, -2]],
+    "1>0": [[0, 0], [2, 0], [-1, 0], [2, -1], [-1, 2]],
+    "1>2": [[0, 0], [-1, 0], [2, 0], [-1, -2], [2, 1]],
+    "2>1": [[0, 0], [1, 0], [-2, 0], [1, 2], [-2, -1]],
+    "2>3": [[0, 0], [2, 0], [-1, 0], [2, -1], [-1, 2]],
+    "3>2": [[0, 0], [-2, 0], [1, 0], [-2, 1], [1, -2]],
+    "3>0": [[0, 0], [1, 0], [-2, 0], [1, 2], [-2, -1]],
+    "0>3": [[0, 0], [-1, 0], [2, 0], [-1, -2], [2, 1]]
+  };
+
+  const IDLE_STACK = [
+    "..........",
+    "..........",
+    "..........",
+    "..........",
+    ".........I",
+    "L........I",
+    "L.SS..OO.I",
+    "LLSSTTOOJI",
+    "ZZ.TTJJJJ.",
+    "LZZ.TOOSS.",
+    "LLLTTTOOSSI".slice(0, 10)
+  ];
+
+  const motionQuery = window.matchMedia
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : { matches: false };
+
+  function reducedMotion() {
+    return motionQuery.matches;
+  }
+
+  function rotateMatrix(matrix, dir) {
+    const n = matrix.length;
+    const out = Array.from({ length: n }, () => Array(n).fill(0));
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (dir > 0) {
+          out[c][n - 1 - r] = matrix[r][c];
+        } else {
+          out[n - 1 - c][r] = matrix[r][c];
+        }
+      }
+    }
+    return out;
+  }
+
+  function getGravityMs(level) {
+    return Math.max(60, Math.round(800 * Math.pow(0.85, level - 1)));
+  }
+
+  function safeStorageGet(key, fallback) {
+    try {
+      const value = window.localStorage.getItem(key);
+      return value !== null ? value : fallback;
+    } catch (_err) {
+      return fallback;
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      window.localStorage.setItem(key, String(value));
+    } catch (_err) {
+      return;
+    }
+  }
+
+  function formatTime(ms, digits) {
+    if (ms === null || ms === undefined || !isFinite(ms)) return "--";
+    const d = digits === undefined ? 3 : digits;
+    const totalSec = Math.max(0, ms) / 1000;
+    const minutes = Math.floor(totalSec / 60);
+    const seconds = totalSec - minutes * 60;
+    let secText = seconds.toFixed(d);
+    if (parseFloat(secText) >= 60) {
+      return formatTime((minutes + 1) * 60000, d);
+    }
+    if (seconds < 10) secText = "0" + secText;
+    return `${minutes}:${secText}`;
+  }
+
+  function formatNumber(n) {
+    return Number(n).toLocaleString("en-US");
+  }
+
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = safeStorageGet(STORAGE.muted, "0") === "1";
+    }
+
+    ensureContext() {
+      if (this.muted) return null;
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      safeStorageSet(STORAGE.muted, this.muted ? "1" : "0");
+      return this.muted;
+    }
+
+    tone(freq, durationSec, type, gainPeak, endFreq, delaySec) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime + (delaySec || 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = type || "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + durationSec);
+      }
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(gainPeak || 0.08, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.01);
+    }
+
+    play(event) {
+      if (this.muted) return;
+      switch (event) {
+        case "move":
+          this.tone(240, 0.035, "triangle", 0.035);
+          break;
+        case "rotate":
+          this.tone(360, 0.05, "sine", 0.05, 440);
+          break;
+        case "softDrop":
+          this.tone(180, 0.025, "triangle", 0.025);
+          break;
+        case "hardDrop":
+          this.tone(170, 0.09, "square", 0.06, 75);
+          break;
+        case "hold":
+          this.tone(310, 0.06, "sine", 0.045, 260);
+          break;
+        case "clear":
+          this.tone(440, 0.12, "triangle", 0.08, 660);
+          break;
+        case "tetris":
+          this.tone(523.25, 0.12, "triangle", 0.09, 784);
+          this.tone(784, 0.18, "triangle", 0.09, 1046.5, 0.075);
+          break;
+        case "tspin":
+          this.tone(392, 0.1, "sine", 0.08, 587.33);
+          this.tone(698.46, 0.16, "sine", 0.08, 932.33, 0.07);
+          break;
+        case "perfect":
+          this.tone(523.25, 0.1, "triangle", 0.08);
+          this.tone(659.25, 0.1, "triangle", 0.08, null, 0.08);
+          this.tone(783.99, 0.1, "triangle", 0.08, null, 0.16);
+          this.tone(1046.5, 0.24, "triangle", 0.09, null, 0.24);
+          break;
+        case "levelUp":
+          this.tone(587.33, 0.1, "sine", 0.07, 880, 0.12);
+          break;
+        case "count":
+          this.tone(660, 0.07, "sine", 0.06);
+          break;
+        case "go":
+          this.tone(990, 0.16, "sine", 0.07, 1320);
+          break;
+        case "finish":
+          this.tone(659.25, 0.12, "triangle", 0.08);
+          this.tone(880, 0.12, "triangle", 0.08, null, 0.1);
+          this.tone(1318.5, 0.3, "triangle", 0.08, null, 0.2);
+          break;
+        case "gameOver":
+          this.tone(260, 0.28, "sawtooth", 0.06, 95);
+          break;
+      }
+    }
+  }
+
+  class BagRandomizer {
+    constructor() {
+      this.queue = [];
+      this.refill();
+    }
+
+    refill() {
+      const bag = PIECE_TYPES.slice();
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = bag[i];
+        bag[i] = bag[j];
+        bag[j] = tmp;
+      }
+      this.queue.push(...bag);
+    }
+
+    next() {
+      if (this.queue.length <= 7) {
+        this.refill();
+      }
+      return this.queue.shift();
+    }
+
+    peek(count) {
+      while (this.queue.length < count) {
+        this.refill();
+      }
+      return this.queue.slice(0, count);
+    }
+
+    reset() {
+      this.queue = [];
+      this.refill();
+    }
+  }
+
+  class TetrisGame {
+    constructor(sound, hooks) {
+      this.sound = sound;
+      this.hooks = hooks;
+      this.totalRows = CONFIG.ROWS + CONFIG.HIDDEN_ROWS;
+      this.bestScore = parseInt(safeStorageGet(STORAGE.best, "0"), 10) || 0;
+      const storedSprint = parseInt(safeStorageGet(STORAGE.sprintBest, ""), 10);
+      this.bestSprintMs = storedSprint > 0 ? storedSprint : null;
+      this.mode = safeStorageGet(STORAGE.mode, "endless") === "sprint" ? "sprint" : "endless";
+      this.bag = new BagRandomizer();
+      this.resetState("idle");
+    }
+
+    emit(name, payload) {
+      const fn = this.hooks[name];
+      if (fn) fn(payload);
+    }
+
+    resetState(status) {
+      this.board = Array.from({ length: this.totalRows }, () =>
+        Array(CONFIG.COLS).fill(null)
+      );
+      this.status = status;
+      this.score = 0;
+      this.lines = 0;
+      this.level = 1;
+      this.combo = -1;
+      this.backToBack = false;
+      this.isNewRecord = false;
+      this.initialBestScore = this.bestScore;
+      this.piecesPlaced = 0;
+      this.elapsedMs = 0;
+      this.countdownMs = 0;
+      this.gameOverMs = 0;
+
+      this.holdType = null;
+      this.canHold = true;
+      this.current = null;
+
+      this.dropTimer = 0;
+      this.lockTimer = 0;
+      this.lockResets = 0;
+      this.isGrounded = false;
+      this.lastMoveWasRotation = false;
+
+      this.clearingRows = [];
+      this.clearFlashTimer = 0;
+      this.pendingClearInfo = null;
+      this.dropTrails = [];
+    }
+
+    setMode(mode) {
+      if (mode !== "endless" && mode !== "sprint") return;
+      if (this.status === "playing" || this.status === "paused" || this.status === "countdown") {
+        return;
+      }
+      this.mode = mode;
+      safeStorageSet(STORAGE.mode, mode);
+      this.resetState("idle");
+      this.emit("ui");
+    }
+
+    start() {
+      this.bag.reset();
+      if (this.mode === "sprint") {
+        this.resetState("countdown");
+        this.countdownMs = CONFIG.COUNTDOWN_STEP_MS * 3;
+        this.sound.play("count");
+      } else {
+        this.resetState("playing");
+        this.spawnNext();
+      }
+      this.emit("ui");
+      this.emit("start");
+    }
+
+    togglePause() {
+      if (this.status === "playing") {
+        this.status = "paused";
+        this.emit("ui");
+      } else if (this.status === "paused") {
+        this.status = "playing";
+        this.emit("ui");
+      }
+    }
+
+    endGame() {
+      this.current = null;
+      this.status = "gameover";
+      this.gameOverMs = 0;
+      this.sound.play("gameOver");
+      this.emit("ui");
+    }
+
+    finishSprint() {
+      this.current = null;
+      this.status = "finished";
+      if (this.bestSprintMs === null || this.elapsedMs < this.bestSprintMs) {
+        this.isNewRecord = true;
+        this.bestSprintMs = Math.round(this.elapsedMs);
+        safeStorageSet(STORAGE.sprintBest, this.bestSprintMs);
+      }
+      this.sound.play("finish");
+      this.emit("finish");
+      this.emit("ui");
+    }
+
+    createPiece(type) {
+      const matrix = SHAPES[type].map((row) => row.slice());
+      const x = Math.floor((CONFIG.COLS - matrix[0].length) / 2);
+      const y = type === "I" ? CONFIG.HIDDEN_ROWS - 1 : CONFIG.HIDDEN_ROWS;
+      return { type, matrix, rot: 0, x, y };
+    }
+
+    spawnNext() {
+      this.spawnPiece(this.bag.next());
+    }
+
+    spawnPiece(type) {
+      const piece = this.createPiece(type);
+      let lifted = 0;
+      while (!this.isValid(piece.matrix, piece.x, piece.y) && lifted < CONFIG.HIDDEN_ROWS) {
+        piece.y -= 1;
+        lifted += 1;
+      }
+      if (!this.isValid(piece.matrix, piece.x, piece.y)) {
+        this.endGame();
+        return;
+      }
+      this.current = piece;
+      this.dropTimer = 0;
+      this.lockTimer = 0;
+      this.lockResets = 0;
+      this.lastMoveWasRotation = false;
+      this.updateGroundedState();
+    }
+
+    isValid(matrix, offsetX, offsetY) {
+      for (let r = 0; r < matrix.length; r++) {
+        for (let c = 0; c < matrix[r].length; c++) {
+          if (!matrix[r][c]) continue;
+          const x = offsetX + c;
+          const y = offsetY + r;
+          if (x < 0 || x >= CONFIG.COLS || y >= this.totalRows) {
+            return false;
+          }
+          if (y >= 0 && this.board[y][x] !== null) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    updateGroundedState() {
+      if (!this.current) {
+        this.isGrounded = false;
+        return;
+      }
+      this.isGrounded = !this.isValid(
+        this.current.matrix,
+        this.current.x,
+        this.current.y + 1
+      );
+    }
+
+    resetLockDelayIfGrounded() {
+      this.updateGroundedState();
+      if (this.isGrounded && this.lockResets < CONFIG.MAX_LOCK_RESETS) {
+        this.lockTimer = 0;
+        this.lockResets += 1;
+      }
+    }
+
+    canAct() {
+      return this.status === "playing" && this.current && this.clearingRows.length === 0;
+    }
+
+    move(dx) {
+      if (!this.canAct()) return false;
+      if (this.isValid(this.current.matrix, this.current.x + dx, this.current.y)) {
+        this.current.x += dx;
+        this.lastMoveWasRotation = false;
+        this.resetLockDelayIfGrounded();
+        this.sound.play("move");
+        return true;
+      }
+      return false;
+    }
+
+    rotate(dir) {
+      if (!this.canAct()) return false;
+      const piece = this.current;
+      if (piece.type === "O") {
+        this.sound.play("rotate");
+        return true;
+      }
+
+      const nextRot = (piece.rot + (dir > 0 ? 1 : 3)) % 4;
+      const rotated = rotateMatrix(piece.matrix, dir);
+      const kickKey = `${piece.rot}>${nextRot}`;
+      const kickTable = piece.type === "I" ? I_KICKS[kickKey] : JLSTZ_KICKS[kickKey];
+
+      for (let i = 0; i < kickTable.length; i++) {
+        const [kx, ky] = kickTable[i];
+        if (this.isValid(rotated, piece.x + kx, piece.y + ky)) {
+          piece.x += kx;
+          piece.y += ky;
+          piece.matrix = rotated;
+          piece.rot = nextRot;
+          this.lastMoveWasRotation = true;
+          this.resetLockDelayIfGrounded();
+          this.sound.play("rotate");
+          return true;
+        }
+      }
+      return false;
+    }
+
+    softDrop() {
+      if (!this.canAct()) return false;
+      if (this.isValid(this.current.matrix, this.current.x, this.current.y + 1)) {
+        this.current.y += 1;
+        this.dropTimer = 0;
+        this.lastMoveWasRotation = false;
+        this.addScore(1);
+        this.updateGroundedState();
+        this.sound.play("softDrop");
+        this.emit("ui");
+        return true;
+      }
+      return false;
+    }
+
+    hardDrop() {
+      if (!this.canAct()) return;
+      const startY = this.current.y;
+      let dropped = 0;
+      while (this.isValid(this.current.matrix, this.current.x, this.current.y + 1)) {
+        this.current.y += 1;
+        dropped += 1;
+      }
+      if (dropped > 0) {
+        const piece = this.current;
+        let minC = piece.matrix[0].length;
+        let maxC = -1;
+        for (let r = 0; r < piece.matrix.length; r++) {
+          for (let c = 0; c < piece.matrix[r].length; c++) {
+            if (piece.matrix[r][c]) {
+              minC = Math.min(minC, c);
+              maxC = Math.max(maxC, c);
+            }
+          }
+        }
+        if (maxC >= minC) {
+          this.dropTrails.push({
+            x: piece.x + minC,
+            width: maxC - minC + 1,
+            startY: startY,
+            endY: piece.y + 1,
+            type: piece.type,
+            ttl: 140,
+            maxTtl: 140
+          });
+        }
+        this.lastMoveWasRotation = false;
+        this.addScore(dropped * 2);
+      }
+      this.sound.play("hardDrop");
+      this.emit("hardDrop");
+      this.lockCurrentPiece();
+    }
+
+    hold() {
+      if (!this.canAct() || !this.canHold) return false;
+      const activeType = this.current.type;
+      if (this.holdType === null) {
+        this.holdType = activeType;
+        this.spawnNext();
+      } else {
+        const swapType = this.holdType;
+        this.holdType = activeType;
+        this.spawnPiece(swapType);
+      }
+      this.canHold = false;
+      this.sound.play("hold");
+      this.emit("ui");
+      return true;
+    }
+
+    getGhostY() {
+      if (!this.current) return 0;
+      let y = this.current.y;
+      while (this.isValid(this.current.matrix, this.current.x, y + 1)) {
+        y += 1;
+      }
+      return y;
+    }
+
+    detectTSpin() {
+      if (!this.current || this.current.type !== "T" || !this.lastMoveWasRotation) {
+        return false;
+      }
+      const cx = this.current.x + 1;
+      const cy = this.current.y + 1;
+      const corners = [
+        [cx - 1, cy - 1],
+        [cx + 1, cy - 1],
+        [cx - 1, cy + 1],
+        [cx + 1, cy + 1]
+      ];
+      let occupied = 0;
+      for (const [x, y] of corners) {
+        if (x < 0 || x >= CONFIG.COLS || y >= this.totalRows) {
+          occupied += 1;
+        } else if (y >= 0 && this.board[y][x] !== null) {
+          occupied += 1;
+        }
+      }
+      return occupied >= 3;
+    }
+
+    lockCurrentPiece() {
+      const piece = this.current;
+      if (!piece) return;
+
+      const isTSpin = this.detectTSpin();
+      let aboveVisible = true;
+
+      for (let r = 0; r < piece.matrix.length; r++) {
+        for (let c = 0; c < piece.matrix[r].length; c++) {
+          if (!piece.matrix[r][c]) continue;
+          const x = piece.x + c;
+          const y = piece.y + r;
+          if (y >= CONFIG.HIDDEN_ROWS) {
+            aboveVisible = false;
+          }
+          if (y >= 0 && y < this.totalRows) {
+            this.board[y][x] = piece.type;
+          }
+        }
+      }
+
+      this.piecesPlaced += 1;
+
+      if (aboveVisible) {
+        this.endGame();
+        return;
+      }
+
+      this.current = null;
+      this.canHold = true;
+
+      const fullRows = [];
+      for (let r = 0; r < this.totalRows; r++) {
+        if (this.board[r].every((cell) => cell !== null)) {
+          fullRows.push(r);
+        }
+      }
+
+      if (fullRows.length > 0) {
+        this.clearingRows = fullRows;
+        this.clearFlashTimer = CONFIG.CLEAR_FLASH_MS;
+        this.pendingClearInfo = { count: fullRows.length, isTSpin };
+        this.emit("clearStart", {
+          rows: fullRows.slice(),
+          cells: fullRows.map((r) => this.board[r].slice()),
+          count: fullRows.length,
+          isTSpin
+        });
+      } else {
+        this.combo = -1;
+        if (isTSpin) {
+          const points = 400 * this.level;
+          this.addScore(points);
+          this.sound.play("tspin");
+          this.emit("feedback", {
+            title: "T-Spin",
+            sub: "",
+            tier: "major",
+            tone: "tspin",
+            points,
+            centerRow: piece.y + 1 - CONFIG.HIDDEN_ROWS
+          });
+        }
+        this.spawnNext();
+        this.emit("ui");
+      }
+    }
+
+    commitLineClear() {
+      const rowsToRemove = new Set(this.clearingRows);
+      const removedRows = this.clearingRows.slice();
+      const kept = [];
+      for (let r = 0; r < this.totalRows; r++) {
+        if (!rowsToRemove.has(r)) {
+          kept.push(this.board[r]);
+        }
+      }
+      while (kept.length < this.totalRows) {
+        kept.unshift(Array(CONFIG.COLS).fill(null));
+      }
+      this.board = kept;
+
+      const { count, isTSpin } = this.pendingClearInfo;
+      this.clearingRows = [];
+      this.pendingClearInfo = null;
+
+      const perfect = this.board.every((row) => row.every((cell) => cell === null));
+
+      this.combo += 1;
+      const isDifficult = count === 4 || isTSpin;
+      const basePoints = isTSpin
+        ? [0, 800, 1200, 1600][count] || 1600
+        : [0, 100, 300, 500, 800][count] || 800;
+
+      let gained = basePoints * this.level;
+      const b2b = isDifficult && this.backToBack;
+      if (b2b) {
+        gained = Math.round(gained * 1.5);
+      }
+      if (this.combo > 0) {
+        gained += 50 * this.combo * this.level;
+      }
+      if (perfect) {
+        gained += [0, 800, 1200, 1800, 2000][count] * this.level;
+      }
+
+      this.backToBack = isDifficult;
+      this.addScore(gained);
+
+      const prevLevel = this.level;
+      this.lines += count;
+      if (this.mode === "endless") {
+        this.level = Math.floor(this.lines / 10) + 1;
+      }
+
+      if (perfect) {
+        this.sound.play("perfect");
+      } else if (isTSpin) {
+        this.sound.play("tspin");
+      } else if (count === 4) {
+        this.sound.play("tetris");
+      } else {
+        this.sound.play("clear");
+      }
+
+      const names = ["", "單消", "雙消", "三消", "四消"];
+      let title = "";
+      let tone = "neutral";
+      let tier = "minor";
+      if (isTSpin) {
+        title = `T-Spin ${names[count]}`;
+        tone = "tspin";
+        tier = "major";
+      } else if (count === 4) {
+        title = "Tetris";
+        tone = "tetris";
+        tier = "major";
+      } else if (count >= 2) {
+        title = names[count];
+      }
+      if (perfect) {
+        title = "全消";
+        tone = "perfect";
+        tier = "major";
+      }
+
+      const subs = [];
+      if (b2b) subs.push("Back-to-Back");
+      if (this.combo > 0) subs.push(`${this.combo} 連擊`);
+      if (!title && this.combo > 0) {
+        title = `${this.combo} 連擊`;
+        subs.pop();
+      }
+      if (this.combo >= 4 && tier === "minor") {
+        tone = "combo";
+      }
+
+      const centerRow =
+        removedRows.reduce((a, b) => a + b, 0) / removedRows.length - CONFIG.HIDDEN_ROWS;
+
+      this.emit("feedback", {
+        title,
+        sub: subs.join(" · "),
+        tier,
+        tone,
+        points: gained,
+        count,
+        centerRow
+      });
+
+      if (this.level > prevLevel) {
+        this.sound.play("levelUp");
+        this.emit("levelUp", this.level);
+      }
+
+      if (this.mode === "sprint" && this.lines >= CONFIG.SPRINT_LINES) {
+        this.lines = CONFIG.SPRINT_LINES;
+        this.finishSprint();
+        return;
+      }
+
+      this.spawnNext();
+      this.emit("ui");
+    }
+
+    addScore(points) {
+      this.score += points;
+      if (this.mode !== "endless") return;
+      if (this.score > this.bestScore) {
+        this.bestScore = this.score;
+        safeStorageSet(STORAGE.best, this.bestScore);
+      }
+      if (this.score > this.initialBestScore && this.score > 0) {
+        this.isNewRecord = true;
+      }
+    }
+
+    piecesPerSecond() {
+      if (this.elapsedMs < 500) return 0;
+      return this.piecesPlaced / (this.elapsedMs / 1000);
+    }
+
+    tickClock(realDtMs) {
+      if (this.status === "playing") {
+        this.elapsedMs += realDtMs;
+      }
+    }
+
+    update(dtMs) {
+      if (this.dropTrails.length > 0) {
+        this.dropTrails = this.dropTrails.filter((trail) => {
+          trail.ttl -= dtMs;
+          return trail.ttl > 0;
+        });
+      }
+
+      if (this.status === "gameover") {
+        this.gameOverMs += dtMs;
+        return;
+      }
+
+      if (this.status === "countdown") {
+        const before = Math.ceil(this.countdownMs / CONFIG.COUNTDOWN_STEP_MS);
+        this.countdownMs -= dtMs;
+        const after = Math.ceil(this.countdownMs / CONFIG.COUNTDOWN_STEP_MS);
+        if (this.countdownMs <= 0) {
+          this.countdownMs = 0;
+          this.status = "playing";
+          this.sound.play("go");
+          this.spawnNext();
+          this.emit("ui");
+        } else if (after < before) {
+          this.sound.play("count");
+        }
+        return;
+      }
+
+      if (this.status !== "playing") return;
+
+      if (this.clearingRows.length > 0) {
+        this.clearFlashTimer -= dtMs;
+        if (this.clearFlashTimer <= 0) {
+          this.commitLineClear();
+        }
+        return;
+      }
+
+      if (!this.current) return;
+
+      this.updateGroundedState();
+      if (this.isGrounded) {
+        this.lockTimer += dtMs;
+        if (this.lockTimer >= CONFIG.LOCK_DELAY_MS) {
+          this.lockCurrentPiece();
+        }
+        return;
+      }
+
+      this.lockTimer = 0;
+      this.dropTimer += dtMs;
+      const gravity = getGravityMs(this.level);
+      while (this.dropTimer >= gravity) {
+        this.dropTimer -= gravity;
+        if (this.isValid(this.current.matrix, this.current.x, this.current.y + 1)) {
+          this.current.y += 1;
+          this.lastMoveWasRotation = false;
+        } else {
+          this.updateGroundedState();
+          break;
+        }
+      }
+    }
+  }
+
+  class Effects {
+    constructor() {
+      this.particles = [];
+      this.popups = [];
+    }
+
+    reset() {
+      this.particles = [];
+      this.popups = [];
+    }
+
+    burstRows(rows, cells, intensity) {
+      if (reducedMotion()) return;
+      const size = CONFIG.CELL;
+      const perCell = intensity > 1 ? 3 : 2;
+      rows.forEach((row, i) => {
+        const vy0 = row - CONFIG.HIDDEN_ROWS;
+        for (let c = 0; c < CONFIG.COLS; c++) {
+          const type = cells[i][c];
+          if (!type) continue;
+          for (let k = 0; k < perCell; k++) {
+            if (this.particles.length > 260) return;
+            const spread = (c - (CONFIG.COLS - 1) / 2) / CONFIG.COLS;
+            this.particles.push({
+              x: c * size + size / 2 + (Math.random() - 0.5) * size * 0.7,
+              y: vy0 * size + size / 2 + (Math.random() - 0.5) * size * 0.5,
+              vx: spread * 0.22 + (Math.random() - 0.5) * 0.2,
+              vy: -0.08 - Math.random() * 0.22 * intensity,
+              size: 2.5 + Math.random() * 3.5,
+              color: Math.random() < 0.35 ? COLORS[type].light : COLORS[type].fill,
+              age: 0,
+              life: 520 + Math.random() * 360
+            });
+          }
+        }
+      });
+    }
+
+    popup(text, row, tone) {
+      const y = Math.max(1.2, Math.min(CONFIG.ROWS - 0.6, row + 0.5)) * CONFIG.CELL;
+      this.popups.push({ text, y, tone, age: 0, life: 900 });
+      if (this.popups.length > 4) this.popups.shift();
+    }
+
+    update(dt) {
+      if (this.particles.length) {
+        this.particles = this.particles.filter((p) => {
+          p.age += dt;
+          p.vy += 0.0009 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          return p.age < p.life;
+        });
+      }
+      if (this.popups.length) {
+        this.popups = this.popups.filter((p) => {
+          p.age += dt;
+          return p.age < p.life;
+        });
+      }
+    }
+
+    draw(ctx) {
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        const t = p.age / p.life;
+        ctx.globalAlpha = Math.max(0, 1 - t * t);
+        ctx.fillStyle = p.color;
+        const s = p.size * (1 - t * 0.4);
+        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+      }
+      ctx.globalAlpha = 1;
+
+      if (!this.popups.length) return;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      const still = reducedMotion();
+      for (let i = 0; i < this.popups.length; i++) {
+        const p = this.popups[i];
+        const t = p.age / p.life;
+        const rise = still ? 0 : 26 * (1 - Math.pow(1 - t, 3));
+        ctx.globalAlpha = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(12, 15, 20, 0.85)";
+        ctx.strokeText(p.text, CONFIG.COLS * CONFIG.CELL / 2, p.y - rise);
+        ctx.fillStyle = TONE_COLORS[p.tone] || "#f8f5ef";
+        ctx.fillText(p.text, CONFIG.COLS * CONFIG.CELL / 2, p.y - rise);
+      }
+      ctx.restore();
+    }
+  }
+
+  const TONE_COLORS = {
+    neutral: "#f8f5ef",
+    tetris: "#7ad8ee",
+    tspin: "#c194f2",
+    perfect: "#f5d778",
+    combo: "#f2ab69"
+  };
+
+  class Renderer {
+    constructor(boardCanvas, holdCanvas, nextCanvas) {
+      this.boardCanvas = boardCanvas;
+      this.holdCanvas = holdCanvas;
+      this.nextCanvas = nextCanvas;
+      this.boardCtx = this.setupHiDPI(boardCanvas, 300, 600);
+      this.holdCtx = this.setupHiDPI(holdCanvas, 120, 96);
+      this.compactQuery = window.matchMedia
+        ? window.matchMedia("(max-width: 767px)")
+        : { matches: false };
+      this.setupNext();
+      if (this.compactQuery.addEventListener) {
+        this.compactQuery.addEventListener("change", () => this.setupNext());
+      }
+      this.fx = new Effects();
+    }
+
+    setupNext() {
+      this.nextHorizontal = this.compactQuery.matches;
+      this.nextW = this.nextHorizontal ? 288 : 120;
+      this.nextH = this.nextHorizontal ? 96 : 288;
+      this.nextCtx = this.setupHiDPI(this.nextCanvas, this.nextW, this.nextH);
+    }
+
+    setupHiDPI(canvas, logicalW, logicalH) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = logicalW * dpr;
+      canvas.height = logicalH * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return ctx;
+    }
+
+    drawCell(ctx, px, py, size, type, alpha) {
+      const palette = COLORS[type];
+      if (alpha !== undefined) {
+        ctx.globalAlpha = alpha;
+      }
+      ctx.fillStyle = palette.fill;
+      ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
+
+      ctx.fillStyle = palette.light;
+      ctx.fillRect(px + 1, py + 1, size - 2, 3);
+      ctx.fillRect(px + 1, py + 1, 3, size - 2);
+
+      ctx.fillStyle = palette.dark;
+      ctx.fillRect(px + 1, py + size - 4, size - 2, 3);
+      ctx.fillRect(px + size - 4, py + 1, 3, size - 2);
+      ctx.globalAlpha = 1;
+    }
+
+    drawGhostCell(ctx, px, py, size, type) {
+      const palette = COLORS[type];
+      ctx.save();
+      ctx.fillStyle = palette.fill;
+      ctx.globalAlpha = 0.1;
+      ctx.fillRect(px + 2, py + 2, size - 4, size - 4);
+      ctx.strokeStyle = palette.light;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 2.5, py + 2.5, size - 5, size - 5);
+      ctx.restore();
+    }
+
+    drawPreviewPiece(ctx, type, centerX, centerY, cellSize, dimmed) {
+      if (!type) return;
+      const matrix = SHAPES[type];
+      let minR = matrix.length;
+      let maxR = -1;
+      let minC = matrix[0].length;
+      let maxC = -1;
+
+      for (let r = 0; r < matrix.length; r++) {
+        for (let c = 0; c < matrix[r].length; c++) {
+          if (matrix[r][c]) {
+            minR = Math.min(minR, r);
+            maxR = Math.max(maxR, r);
+            minC = Math.min(minC, c);
+            maxC = Math.max(maxC, c);
+          }
+        }
+      }
+
+      const w = (maxC - minC + 1) * cellSize;
+      const h = (maxR - minR + 1) * cellSize;
+      const startX = centerX - w / 2;
+      const startY = centerY - h / 2;
+
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          if (!matrix[r][c]) continue;
+          const px = startX + (c - minC) * cellSize;
+          const py = startY + (r - minR) * cellSize;
+          this.drawCell(ctx, px, py, cellSize, type, dimmed ? 0.4 : 1);
+        }
+      }
+    }
+
+    render(game, dt) {
+      this.fx.update(dt || 0);
+      this.renderBoard(game);
+      this.renderHold(game);
+      this.renderNext(game);
+    }
+
+    renderClearingRow(ctx, game, row, visibleRow) {
+      const size = CONFIG.CELL;
+      const width = CONFIG.COLS * size;
+      const py = visibleRow * size;
+      const progress = 1 - Math.max(0, game.clearFlashTimer) / CONFIG.CLEAR_FLASH_MS;
+
+      if (reducedMotion()) {
+        ctx.fillStyle = "#faf8f3";
+        ctx.fillRect(1, py + 1, width - 2, size - 2);
+        return;
+      }
+
+      for (let c = 0; c < CONFIG.COLS; c++) {
+        const cell = game.board[row][c];
+        if (cell) this.drawCell(ctx, c * size, py, size, cell);
+      }
+
+      ctx.fillStyle = `rgba(250, 248, 243, ${0.15 + progress * 0.8})`;
+      ctx.fillRect(0, py + 1, width, size - 2);
+
+      const bandX = -60 + progress * (width + 120);
+      const grad = ctx.createLinearGradient(bandX - 60, 0, bandX + 60, 0);
+      grad.addColorStop(0, "rgba(255, 255, 255, 0)");
+      grad.addColorStop(0.5, "rgba(255, 255, 255, 0.95)");
+      grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, py, width, size);
+
+      const squash = progress * progress * (size / 2 - 1);
+      if (squash > 0.5) {
+        ctx.fillStyle = "#181d24";
+        ctx.fillRect(0, py, width, squash);
+        ctx.fillRect(0, py + size - squash, width, squash);
+      }
+    }
+
+    renderBoard(game) {
+      const ctx = this.boardCtx;
+      const cellSize = CONFIG.CELL;
+      const width = CONFIG.COLS * cellSize;
+      const height = CONFIG.ROWS * cellSize;
+
+      ctx.fillStyle = "#181d24";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let c = 1; c < CONFIG.COLS; c++) {
+        const x = c * cellSize + 0.5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+      }
+      for (let r = 1; r < CONFIG.ROWS; r++) {
+        const y = r * cellSize + 0.5;
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+
+      if (game.mode === "sprint" && game.status !== "idle") {
+        const remaining = CONFIG.SPRINT_LINES - game.lines;
+        if (remaining > 0 && remaining < CONFIG.ROWS) {
+          const y = (CONFIG.ROWS - remaining) * cellSize + 0.5;
+          ctx.save();
+          ctx.strokeStyle = "rgba(229, 91, 60, 0.55)";
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      const clearingSet = new Set(game.clearingRows);
+
+      if (game.dropTrails.length > 0) {
+        for (let i = 0; i < game.dropTrails.length; i++) {
+          const t = game.dropTrails[i];
+          const visStart = Math.max(0, t.startY - CONFIG.HIDDEN_ROWS);
+          const visEnd = Math.max(visStart, t.endY - CONFIG.HIDDEN_ROWS);
+          if (visEnd <= visStart) continue;
+          const x = t.x * cellSize;
+          const y = visStart * cellSize;
+          const w = t.width * cellSize;
+          const h = (visEnd - visStart) * cellSize;
+          const alpha = (t.ttl / t.maxTtl) * 0.24;
+          const grad = ctx.createLinearGradient(x, y, x, y + h);
+          grad.addColorStop(0, "rgba(255, 255, 255, 0)");
+          grad.addColorStop(1, COLORS[t.type].light);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = grad;
+          ctx.fillRect(x + 2, y, w - 4, h);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      if (game.status === "idle") {
+        const offset = CONFIG.ROWS - IDLE_STACK.length;
+        for (let r = 0; r < IDLE_STACK.length; r++) {
+          for (let c = 0; c < CONFIG.COLS; c++) {
+            const ch = IDLE_STACK[r][c];
+            if (ch && ch !== ".") {
+              this.drawCell(ctx, c * cellSize, (offset + r) * cellSize, cellSize, ch, 0.55);
+            }
+          }
+        }
+      }
+
+      let grayFromRow = game.totalRows;
+      if (game.status === "gameover") {
+        const t = reducedMotion() ? 1 : Math.min(1, game.gameOverMs / CONFIG.GAMEOVER_FADE_MS);
+        grayFromRow = game.totalRows - Math.ceil(t * CONFIG.ROWS);
+      }
+
+      for (let r = CONFIG.HIDDEN_ROWS; r < game.totalRows; r++) {
+        const visibleRow = r - CONFIG.HIDDEN_ROWS;
+        if (clearingSet.has(r)) {
+          this.renderClearingRow(ctx, game, r, visibleRow);
+          continue;
+        }
+        for (let c = 0; c < CONFIG.COLS; c++) {
+          const cell = game.board[r][c];
+          if (!cell) continue;
+          this.drawCell(
+            ctx,
+            c * cellSize,
+            visibleRow * cellSize,
+            cellSize,
+            r >= grayFromRow ? "X" : cell
+          );
+        }
+      }
+
+      if (game.current && game.clearingRows.length === 0) {
+        const piece = game.current;
+        const ghostY = game.getGhostY();
+
+        if (ghostY !== piece.y) {
+          for (let r = 0; r < piece.matrix.length; r++) {
+            for (let c = 0; c < piece.matrix[r].length; c++) {
+              if (!piece.matrix[r][c]) continue;
+              const vr = ghostY + r - CONFIG.HIDDEN_ROWS;
+              if (vr < 0) continue;
+              this.drawGhostCell(ctx, (piece.x + c) * cellSize, vr * cellSize, cellSize, piece.type);
+            }
+          }
+        }
+
+        let activeAlpha = 1;
+        if (game.isGrounded && game.lockTimer > 0) {
+          const ratio = Math.min(1, game.lockTimer / CONFIG.LOCK_DELAY_MS);
+          activeAlpha = 1 - ratio * 0.35;
+        }
+
+        for (let r = 0; r < piece.matrix.length; r++) {
+          for (let c = 0; c < piece.matrix[r].length; c++) {
+            if (!piece.matrix[r][c]) continue;
+            const vr = piece.y + r - CONFIG.HIDDEN_ROWS;
+            if (vr < 0) continue;
+            this.drawCell(ctx, (piece.x + c) * cellSize, vr * cellSize, cellSize, piece.type, activeAlpha);
+          }
+        }
+      }
+
+      this.fx.draw(ctx);
+
+      if (game.status === "countdown") {
+        this.renderCountdown(ctx, game, width, height);
+      }
+    }
+
+    renderCountdown(ctx, game, width, height) {
+      const step = CONFIG.COUNTDOWN_STEP_MS;
+      const n = Math.max(1, Math.ceil(game.countdownMs / step));
+      const t = 1 - (game.countdownMs - (n - 1) * step) / step;
+      const scale = reducedMotion() ? 1 : 1.25 - 0.25 * Math.min(1, t * 2.2);
+      const alpha = reducedMotion() ? 1 : Math.min(1, t * 5) * (t > 0.8 ? (1 - t) * 5 : 1);
+      ctx.save();
+      ctx.fillStyle = "rgba(12, 15, 20, 0.45)";
+      ctx.fillRect(0, 0, width, height);
+      ctx.translate(width / 2, height / 2 - 10);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 88px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillStyle = "#f8f5ef";
+      ctx.fillText(String(n), 0, 0);
+      ctx.restore();
+    }
+
+    renderHold(game) {
+      const ctx = this.holdCtx;
+      ctx.clearRect(0, 0, 120, 96);
+      if (game.holdType) {
+        this.drawPreviewPiece(ctx, game.holdType, 60, 48, 22, !game.canHold);
+      }
+    }
+
+    renderNext(game) {
+      const ctx = this.nextCtx;
+      ctx.clearRect(0, 0, this.nextW, this.nextH);
+      const nextPieces = game.bag.peek(3);
+      nextPieces.forEach((type, idx) => {
+        const size = idx === 0 ? 24 : 20;
+        const x = this.nextHorizontal ? 48 + idx * 96 : 60;
+        const y = this.nextHorizontal ? 48 : 48 + idx * 96;
+        this.drawPreviewPiece(ctx, type, x, y, size, false);
+      });
+    }
+  }
+
+  class InputController {
+    constructor(game, uiActions) {
+      this.game = game;
+      this.uiActions = uiActions;
+
+      this.heldKeys = new Set();
+      this.horizDir = 0;
+      this.dasTimer = 0;
+      this.arrTimer = 0;
+      this.softDropActive = false;
+      this.softDropTimer = 0;
+
+      this.touchRepeatTimer = null;
+      this.touchRepeatDelay = null;
+
+      this.bindKeyboard();
+      this.bindTouch();
+    }
+
+    bindKeyboard() {
+      const gameKeys = new Set([
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowDown",
+        "ArrowUp",
+        "KeyA",
+        "KeyD",
+        "KeyS",
+        "KeyW",
+        "Space",
+        "KeyZ",
+        "KeyX",
+        "KeyC",
+        "KeyP",
+        "KeyR",
+        "KeyM",
+        "ShiftLeft",
+        "ShiftRight"
+      ]);
+
+      window.addEventListener("keydown", (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const onButton = e.target && e.target.closest && e.target.closest("button");
+        if (onButton && this.game.status !== "playing" && (e.code === "Space" || e.code === "Enter")) return;
+        if (gameKeys.has(e.code)) {
+          e.preventDefault();
+        }
+        if (e.repeat) return;
+
+        const status = this.game.status;
+
+        if (e.code === "KeyM") {
+          this.uiActions.toggleSound();
+          return;
+        }
+        if (e.code === "KeyP" || e.code === "Escape") {
+          this.game.togglePause();
+          return;
+        }
+        if (e.code === "KeyR") {
+          this.game.start();
+          return;
+        }
+
+        if (status === "idle" || status === "gameover" || status === "finished") {
+          if (e.code === "Space" || e.code === "Enter") {
+            this.game.start();
+          } else if (e.code === "Digit1") {
+            this.uiActions.setMode("endless");
+          } else if (e.code === "Digit2") {
+            this.uiActions.setMode("sprint");
+          }
+          return;
+        }
+
+        if (status !== "playing") return;
+
+        switch (e.code) {
+          case "ArrowLeft":
+          case "KeyA":
+            this.heldKeys.add("left");
+            this.horizDir = -1;
+            this.dasTimer = 0;
+            this.arrTimer = 0;
+            this.game.move(-1);
+            break;
+          case "ArrowRight":
+          case "KeyD":
+            this.heldKeys.add("right");
+            this.horizDir = 1;
+            this.dasTimer = 0;
+            this.arrTimer = 0;
+            this.game.move(1);
+            break;
+          case "ArrowDown":
+          case "KeyS":
+            this.softDropActive = true;
+            this.softDropTimer = 0;
+            this.game.softDrop();
+            break;
+          case "ArrowUp":
+          case "KeyW":
+          case "KeyX":
+            this.game.rotate(1);
+            break;
+          case "KeyZ":
+            this.game.rotate(-1);
+            break;
+          case "Space":
+            this.game.hardDrop();
+            break;
+          case "KeyC":
+          case "ShiftLeft":
+          case "ShiftRight":
+            this.game.hold();
+            break;
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "ArrowLeft" || e.code === "KeyA") {
+          this.heldKeys.delete("left");
+          this.horizDir = this.heldKeys.has("right") ? 1 : 0;
+          this.dasTimer = 0;
+          this.arrTimer = 0;
+        } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+          this.heldKeys.delete("right");
+          this.horizDir = this.heldKeys.has("left") ? -1 : 0;
+          this.dasTimer = 0;
+          this.arrTimer = 0;
+        } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+          this.softDropActive = false;
+          this.softDropTimer = 0;
+        }
+      });
+
+      window.addEventListener("blur", () => {
+        this.heldKeys.clear();
+        this.horizDir = 0;
+        this.softDropActive = false;
+        this.clearTouchRepeat();
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && this.game.status === "playing") {
+          this.game.togglePause();
+        }
+      });
+    }
+
+    clearTouchRepeat() {
+      if (this.touchRepeatDelay) {
+        clearTimeout(this.touchRepeatDelay);
+        this.touchRepeatDelay = null;
+      }
+      if (this.touchRepeatTimer) {
+        clearInterval(this.touchRepeatTimer);
+        this.touchRepeatTimer = null;
+      }
+    }
+
+    triggerTouchAction(action) {
+      const status = this.game.status;
+      if (status === "idle" || status === "gameover" || status === "finished") {
+        this.game.start();
+        return;
+      }
+      if (status !== "playing") return;
+
+      switch (action) {
+        case "left":
+          this.game.move(-1);
+          break;
+        case "right":
+          this.game.move(1);
+          break;
+        case "down":
+          this.game.softDrop();
+          break;
+        case "rotate-cw":
+          this.game.rotate(1);
+          break;
+        case "rotate-ccw":
+          this.game.rotate(-1);
+          break;
+        case "hard-drop":
+          this.game.hardDrop();
+          break;
+        case "hold":
+          this.game.hold();
+          break;
+      }
+    }
+
+    bindTouch() {
+      const buttons = document.querySelectorAll(".touch-btn[data-action]");
+      buttons.forEach((btn) => {
+        const action = btn.dataset.action;
+        const repeatable = action === "left" || action === "right" || action === "down";
+
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          this.clearTouchRepeat();
+          this.triggerTouchAction(action);
+          if (navigator.vibrate && action === "hard-drop") {
+            try {
+              navigator.vibrate(8);
+            } catch (_err) {
+              return;
+            }
+          }
+
+          if (repeatable) {
+            this.touchRepeatDelay = setTimeout(() => {
+              this.touchRepeatTimer = setInterval(() => {
+                this.triggerTouchAction(action);
+              }, 50);
+            }, 170);
+          }
+        });
+
+        btn.addEventListener("contextmenu", (e) => e.preventDefault());
+
+        const stop = () => this.clearTouchRepeat();
+        btn.addEventListener("pointerup", stop);
+        btn.addEventListener("pointercancel", stop);
+        btn.addEventListener("pointerleave", stop);
+      });
+    }
+
+    update(dtMs) {
+      if (this.game.status !== "playing") return;
+
+      if (this.horizDir !== 0) {
+        this.dasTimer += dtMs;
+        if (this.dasTimer >= CONFIG.DAS_MS) {
+          this.arrTimer += dtMs;
+          while (this.arrTimer >= CONFIG.ARR_MS) {
+            this.arrTimer -= CONFIG.ARR_MS;
+            if (!this.game.move(this.horizDir)) break;
+          }
+        }
+      }
+
+      if (this.softDropActive) {
+        this.softDropTimer += dtMs;
+        while (this.softDropTimer >= CONFIG.SOFT_DROP_ARR_MS) {
+          this.softDropTimer -= CONFIG.SOFT_DROP_ARR_MS;
+          if (!this.game.softDrop()) break;
+        }
+      }
+    }
+  }
+
+  const MODE_COPY = {
+    endless: {
+      name: "經典無盡",
+      intro: "疊到頂端才結束，每消 10 行升一級，速度越來越快。",
+      slots: { hero: "分數", a: "等級", b: "消行", c: "最高分" },
+      progress: "升級進度"
+    },
+    sprint: {
+      name: "40 行競速",
+      intro: "用最短時間消掉 40 行，計時精確到毫秒。",
+      slots: { hero: "時間", a: "剩餘", b: "每秒方塊", c: "最佳" },
+      progress: "完成進度"
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const $ = (id) => document.getElementById(id);
+    const dom = {
+      root: document.documentElement,
+      boardCanvas: $("board-canvas"),
+      boardWrap: document.querySelector(".board-wrap"),
+      holdCanvas: $("hold-canvas"),
+      nextCanvas: $("next-canvas"),
+      levelProgress: document.querySelector(".level-progress"),
+      levelProgressLabel: $("level-progress-label"),
+      levelProgressFill: $("level-progress-fill"),
+      levelProgressText: $("level-progress-text"),
+      overlay: $("board-overlay"),
+      overlayBadge: $("overlay-badge"),
+      overlayTitle: $("overlay-title"),
+      overlaySubtitle: $("overlay-subtitle"),
+      overlayScore: $("overlay-score"),
+      overlayMeta: $("overlay-meta"),
+      modeSwitch: $("mode-switch"),
+      modeChip: $("mode-chip"),
+      recEndless: $("rec-endless"),
+      recSprint: $("rec-sprint"),
+      btnStart: $("btn-start"),
+      btnPause: $("btn-pause"),
+      btnRestart: $("btn-restart"),
+      btnSound: $("btn-sound"),
+      btnTheme: $("btn-theme"),
+      banner: $("action-banner"),
+      bannerTitle: $("banner-title"),
+      bannerSub: $("banner-sub"),
+      slotLabels: {},
+      slotValues: {}
+    };
+
+    ["hero", "a", "b", "c"].forEach((slot) => {
+      dom.slotLabels[slot] = document.querySelectorAll(`[data-slot="${slot}-label"]`);
+      dom.slotValues[slot] = document.querySelectorAll(`[data-slot="${slot}"]`);
+    });
+
+    const modeButtons = dom.modeSwitch
+      ? Array.from(dom.modeSwitch.querySelectorAll("[data-mode]"))
+      : [];
+
+    const sound = new SoundEngine();
+    const renderer = new Renderer(dom.boardCanvas, dom.holdCanvas, dom.nextCanvas);
+    let game;
+
+    const storedTheme = safeStorageGet(STORAGE.theme, "");
+    const prefersDark =
+      window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    let currentTheme = storedTheme === "dark" || storedTheme === "light"
+      ? storedTheme
+      : prefersDark ? "dark" : "light";
+
+    function applyTheme(theme, persist) {
+      currentTheme = theme;
+      dom.root.dataset.theme = theme;
+      if (persist) safeStorageSet(STORAGE.theme, theme);
+      dom.btnTheme.textContent = theme === "dark" ? "淺色" : "深色";
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", theme === "dark" ? "#11151b" : "#f4f1ea");
+    }
+
+    function restartAnimation(el, className) {
+      if (!el) return;
+      el.classList.remove(className);
+      void el.offsetWidth;
+      el.classList.add(className);
+    }
+
+    let bannerTimer = null;
+    let queuedBanner = null;
+
+    function showBanner(data, queue) {
+      const visible = dom.banner.classList.contains("visible");
+      if (queue && visible) {
+        queuedBanner = data;
+        return;
+      }
+      dom.bannerTitle.textContent = data.title;
+      dom.bannerSub.textContent = data.sub || "";
+      dom.bannerSub.hidden = !data.sub;
+      dom.banner.dataset.tier = data.tier || "minor";
+      dom.banner.dataset.tone = data.tone || "neutral";
+      dom.banner.classList.remove("visible");
+      void dom.banner.offsetWidth;
+      dom.banner.classList.add("visible");
+      if (bannerTimer) clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => {
+        dom.banner.classList.remove("visible");
+        bannerTimer = null;
+        if (queuedBanner) {
+          const next = queuedBanner;
+          queuedBanner = null;
+          setTimeout(() => showBanner(next, false), 140);
+        }
+      }, data.tier === "major" ? 1300 : 1000);
+    }
+
+    function hideBanner() {
+      queuedBanner = null;
+      if (bannerTimer) clearTimeout(bannerTimer);
+      bannerTimer = null;
+      dom.banner.classList.remove("visible");
+    }
+
+    function syncSoundButton() {
+      dom.btnSound.textContent = sound.muted ? "音效：關" : "音效：開";
+      dom.btnSound.setAttribute("aria-pressed", sound.muted ? "true" : "false");
+    }
+
+    function setSlot(slot, value) {
+      dom.slotValues[slot].forEach((el) => {
+        if (el.textContent !== value) el.textContent = value;
+      });
+    }
+
+    function syncClock() {
+      if (game.mode !== "sprint") return;
+      setSlot("hero", formatTime(game.elapsedMs, 2));
+      const pps = game.piecesPerSecond();
+      setSlot("b", pps > 0 ? pps.toFixed(2) : "0.00");
+    }
+
+    function syncRecords() {
+      dom.recEndless.textContent = formatNumber(game.bestScore);
+      dom.recSprint.textContent = formatTime(game.bestSprintMs, 3);
+    }
+
+    function syncStats() {
+      const copy = MODE_COPY[game.mode];
+      ["hero", "a", "b", "c"].forEach((slot) => {
+        dom.slotLabels[slot].forEach((el) => {
+          el.textContent = copy.slots[slot];
+        });
+      });
+      dom.levelProgressLabel.textContent = copy.progress;
+
+      if (game.mode === "endless") {
+        setSlot("hero", formatNumber(game.score));
+        setSlot("a", String(game.level));
+        setSlot("b", String(game.lines));
+        setSlot("c", formatNumber(game.bestScore));
+        const linesInLevel = game.lines % 10;
+        dom.levelProgressFill.style.width = `${linesInLevel * 10}%`;
+        dom.levelProgressText.textContent = `${linesInLevel} / 10 行`;
+      } else {
+        setSlot("a", `${CONFIG.SPRINT_LINES - game.lines}`);
+        setSlot("c", formatTime(game.bestSprintMs, 2));
+        dom.levelProgressFill.style.width = `${(game.lines / CONFIG.SPRINT_LINES) * 100}%`;
+        dom.levelProgressText.textContent = `${game.lines} / ${CONFIG.SPRINT_LINES} 行`;
+        syncClock();
+      }
+    }
+
+    function syncModeSwitch() {
+      modeButtons.forEach((btn) => {
+        const active = btn.dataset.mode === game.mode;
+        btn.setAttribute("aria-checked", active ? "true" : "false");
+        btn.tabIndex = active ? 0 : -1;
+      });
+      dom.modeChip.textContent = MODE_COPY[game.mode].name;
+      dom.root.dataset.mode = game.mode;
+    }
+
+    function showOverlay(show) {
+      dom.overlay.classList.toggle("hidden", !show);
+      dom.overlay.setAttribute("aria-hidden", show ? "false" : "true");
+      dom.overlay.inert = !show;
+    }
+
+    function syncOverlay() {
+      const copy = MODE_COPY[game.mode];
+      const status = game.status;
+      const canSwitch = status === "idle" || status === "gameover" || status === "finished";
+      dom.modeSwitch.hidden = !canSwitch;
+      dom.overlay.dataset.state = status;
+
+      if (status === "playing" || status === "countdown") {
+        showOverlay(false);
+        dom.btnStart.blur();
+        dom.btnPause.disabled = status !== "playing";
+        dom.btnPause.textContent = "暫停";
+        return;
+      }
+
+      showOverlay(true);
+      dom.btnPause.disabled = status !== "paused";
+      dom.btnPause.textContent = status === "paused" ? "繼續" : "暫停";
+      dom.overlayBadge.hidden = true;
+      dom.overlayScore.hidden = true;
+      dom.overlayMeta.hidden = true;
+
+      if (status === "idle") {
+        dom.overlayTitle.textContent = "準備開局";
+        dom.overlaySubtitle.textContent = copy.intro;
+        const best = game.mode === "endless"
+          ? (game.bestScore > 0 ? `最高分 ${formatNumber(game.bestScore)}` : "")
+          : (game.bestSprintMs ? `個人最佳 ${formatTime(game.bestSprintMs, 3)}` : "");
+        dom.overlayMeta.textContent = best;
+        dom.overlayMeta.hidden = !best;
+        dom.btnStart.textContent = "開始遊戲";
+      } else if (status === "paused") {
+        dom.overlayTitle.textContent = "暫停中";
+        dom.overlaySubtitle.textContent = "按 P 或下方按鈕繼續。";
+        dom.btnStart.textContent = "繼續遊戲";
+      } else if (status === "gameover") {
+        dom.overlayBadge.hidden = !(game.mode === "endless" && game.isNewRecord);
+        if (game.mode === "endless") {
+          dom.overlayTitle.textContent = "遊戲結束";
+          dom.overlaySubtitle.textContent = "按 R 可以立刻再來一局。";
+          dom.overlayScore.textContent = formatNumber(game.score);
+          dom.overlayMeta.textContent = `消行 ${game.lines} · 等級 ${game.level}`;
+        } else {
+          dom.overlayTitle.textContent = "差一點";
+          dom.overlaySubtitle.textContent = `還剩 ${CONFIG.SPRINT_LINES - game.lines} 行就完成了。`;
+          dom.overlayScore.textContent = formatTime(game.elapsedMs, 3);
+          dom.overlayMeta.textContent = `已消 ${game.lines} 行 · 方塊 ${game.piecesPlaced}`;
+        }
+        dom.overlayScore.hidden = false;
+        dom.overlayMeta.hidden = false;
+        dom.btnStart.textContent = "再玩一局";
+      } else if (status === "finished") {
+        dom.overlayBadge.hidden = !game.isNewRecord;
+        dom.overlayTitle.textContent = "40 行完成";
+        dom.overlaySubtitle.textContent = game.isNewRecord
+          ? "刷新個人最佳。"
+          : `個人最佳 ${formatTime(game.bestSprintMs, 3)}`;
+        dom.overlayScore.textContent = formatTime(game.elapsedMs, 3);
+        dom.overlayMeta.textContent =
+          `方塊 ${game.piecesPlaced} · 每秒 ${game.piecesPerSecond().toFixed(2)} 個`;
+        dom.overlayScore.hidden = false;
+        dom.overlayMeta.hidden = false;
+        dom.btnStart.textContent = "再挑戰一次";
+      }
+    }
+
+    function syncUI() {
+      syncStats();
+      syncRecords();
+      syncModeSwitch();
+      syncOverlay();
+    }
+
+    function onFeedback(info) {
+      if (game.mode === "endless" && info.points > 0) {
+        renderer.fx.popup(`+${formatNumber(info.points)}`, info.centerRow, info.tone);
+      }
+      if (info.title) {
+        showBanner(info, false);
+      }
+      if (info.tier === "major") {
+        dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS[info.tone] || "#f8f5ef");
+        restartAnimation(dom.boardWrap, "pulse-major");
+        if (info.tone === "tetris" || info.tone === "perfect") {
+          restartAnimation(dom.boardWrap, "shake");
+        }
+      }
+      dom.slotValues.hero.forEach((el) => restartAnimation(el, "tick"));
+    }
+
+    game = new TetrisGame(sound, {
+      ui: syncUI,
+      feedback: onFeedback,
+      hardDrop: () => restartAnimation(dom.boardWrap, "drop-bump"),
+      clearStart: (info) => {
+        renderer.fx.burstRows(info.rows, info.cells, info.count >= 4 || info.isTSpin ? 1.6 : 1);
+      },
+      levelUp: (level) => {
+        showBanner({ title: `等級 ${level}`, sub: "速度提升", tier: "level", tone: "neutral" }, true);
+        dom.slotValues.a.forEach((el) => restartAnimation(el, "tick"));
+        restartAnimation(dom.levelProgress, "flash");
+      },
+      finish: () => {
+        dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS.perfect);
+        restartAnimation(dom.boardWrap, "pulse-major");
+      },
+      start: () => {
+        renderer.fx.reset();
+        hideBanner();
+        dom.boardWrap.classList.remove("pulse-major", "shake", "drop-bump");
+      }
+    });
+
+    const uiActions = {
+      toggleSound: () => {
+        sound.toggleMute();
+        syncSoundButton();
+      },
+      setMode: (mode) => {
+        game.setMode(mode);
+        renderer.fx.reset();
+      }
+    };
+
+    const input = new InputController(game, uiActions);
+
+    dom.btnStart.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      if (game.status === "paused") {
+        game.togglePause();
+      } else {
+        game.start();
+      }
+    });
+
+    dom.btnPause.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      game.togglePause();
+    });
+
+    dom.btnRestart.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      game.start();
+    });
+
+    dom.btnSound.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      uiActions.toggleSound();
+    });
+
+    dom.btnTheme.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      applyTheme(currentTheme === "dark" ? "light" : "dark", true);
+    });
+
+    modeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => uiActions.setMode(btn.dataset.mode));
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          e.stopPropagation();
+          const idx = modeButtons.indexOf(btn);
+          const next = modeButtons[(idx + (e.key === "ArrowRight" ? 1 : modeButtons.length - 1)) % modeButtons.length];
+          uiActions.setMode(next.dataset.mode);
+          next.focus();
+        }
+      });
+    });
+
+    applyTheme(currentTheme, false);
+    syncSoundButton();
+    syncUI();
+    renderer.render(game, 0);
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const raw = Math.max(0, now - lastTime);
+      const dt = Math.min(raw, 100);
+      lastTime = now;
+
+      input.update(dt);
+      game.tickClock(raw);
+      game.update(dt);
+      syncClock();
+      renderer.render(game, dt);
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    window.TetrisApp = { game, renderer, sound, input, CONFIG };
+  });
+})();
