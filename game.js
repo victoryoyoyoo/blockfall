@@ -18,11 +18,11 @@
   };
 
   const STORAGE = {
-    best: "tetris_best_score_v1",
-    sprintBest: "tetris_sprint_best_ms_v1",
-    mode: "tetris_mode_v1",
-    muted: "tetris_muted_v1",
-    theme: "tetris_theme_v1"
+    best: "blockfall_best_score_v1",
+    sprintBest: "blockfall_sprint_best_ms_v1",
+    mode: "blockfall_mode_v1",
+    muted: "blockfall_muted_v1",
+    theme: "blockfall_theme_v1"
   };
 
   const PIECE_TYPES = ["I", "O", "T", "S", "Z", "J", "L"];
@@ -246,7 +246,7 @@
         case "clear":
           this.tone(440, 0.12, "triangle", 0.08, 660);
           break;
-        case "tetris":
+        case "quad":
           this.tone(523.25, 0.12, "triangle", 0.09, 784);
           this.tone(784, 0.18, "triangle", 0.09, 1046.5, 0.075);
           break;
@@ -318,7 +318,7 @@
     }
   }
 
-  class TetrisGame {
+  class BlockfallGame {
     constructor(sound, hooks) {
       this.sound = sound;
       this.hooks = hooks;
@@ -760,7 +760,7 @@
       } else if (isTSpin) {
         this.sound.play("tspin");
       } else if (count === 4) {
-        this.sound.play("tetris");
+        this.sound.play("quad");
       } else {
         this.sound.play("clear");
       }
@@ -774,8 +774,8 @@
         tone = "tspin";
         tier = "major";
       } else if (count === 4) {
-        title = "Tetris";
-        tone = "tetris";
+        title = "四消";
+        tone = "quad";
         tier = "major";
       } else if (count >= 2) {
         title = names[count];
@@ -1010,7 +1010,7 @@
 
   const TONE_COLORS = {
     neutral: "#f8f5ef",
-    tetris: "#7ad8ee",
+    quad: "#7ad8ee",
     tspin: "#c194f2",
     perfect: "#f5d778",
     combo: "#f2ab69"
@@ -1858,14 +1858,14 @@
       if (info.tier === "major") {
         dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS[info.tone] || "#f8f5ef");
         restartAnimation(dom.boardWrap, "pulse-major");
-        if (info.tone === "tetris" || info.tone === "perfect") {
+        if (info.tone === "quad" || info.tone === "perfect") {
           restartAnimation(dom.boardWrap, "shake");
         }
       }
       dom.slotValues.hero.forEach((el) => restartAnimation(el, "tick"));
     }
 
-    game = new TetrisGame(sound, {
+    game = new BlockfallGame(sound, {
       ui: syncUI,
       feedback: onFeedback,
       hardDrop: () => restartAnimation(dom.boardWrap, "drop-bump"),
@@ -1965,6 +1965,6 @@
     }
     requestAnimationFrame(loop);
 
-    window.TetrisApp = { game, renderer, sound, input, CONFIG };
+    window.Blockfall = { game, renderer, sound, input, CONFIG };
   });
 })();
