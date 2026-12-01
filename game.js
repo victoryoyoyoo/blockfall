@@ -30,13 +30,13 @@
   const PIECE_TYPES = ["I", "O", "T", "S", "Z", "J", "L"];
 
   const COLORS = {
-    I: { fill: "#38b6d4", light: "#7ad8ee", dark: "#22859d" },
-    O: { fill: "#e6b83a", light: "#f5d778", dark: "#b58b1f" },
-    T: { fill: "#9b5de5", light: "#c194f2", dark: "#6f37b3" },
-    S: { fill: "#43aa6f", light: "#77cf9b", dark: "#2c7c4e" },
-    Z: { fill: "#d94e34", light: "#ed836f", dark: "#a3331e" },
-    J: { fill: "#3d6fd6", light: "#739be8", dark: "#284da1" },
-    L: { fill: "#e5822b", light: "#f2ab69", dark: "#b35e15" },
+    I: { fill: "#e06c5a", light: "#f09d8f", dark: "#b04838" },
+    O: { fill: "#5b67c9", light: "#8f98e3", dark: "#3d479a" },
+    T: { fill: "#2a9d8f", light: "#67c7ba", dark: "#1b7166" },
+    S: { fill: "#d8a640", light: "#ecc878", dark: "#a77c22" },
+    Z: { fill: "#a25c9e", light: "#c98fc5", dark: "#763e73" },
+    J: { fill: "#d9638b", light: "#ec95b2", dark: "#a94468" },
+    L: { fill: "#7fa24a", light: "#a9c77a", dark: "#5b7832" },
     X: { fill: "#3b424d", light: "#4d5561", dark: "#2b3139" }
   };
 
@@ -1637,8 +1637,8 @@
 
   const TONE_COLORS = {
     neutral: "#f8f5ef",
-    quad: "#7ad8ee",
-    tspin: "#c194f2",
+    quad: "#f09d8f",
+    tspin: "#67c7ba",
     perfect: "#f5d778",
     combo: "#f2ab69"
   };
