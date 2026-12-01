@@ -281,8 +281,27 @@
     }
   }
 
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function randomSeed() {
+    if (window.crypto && window.crypto.getRandomValues) {
+      return window.crypto.getRandomValues(new Uint32Array(1))[0];
+    }
+    return Math.floor(Math.random() * 4294967296);
+  }
+
   class BagRandomizer {
     constructor() {
+      this.rng = Math.random;
       this.queue = [];
       this.refill();
     }
@@ -290,7 +309,7 @@
     refill() {
       const bag = PIECE_TYPES.slice();
       for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(this.rng() * (i + 1));
         const tmp = bag[i];
         bag[i] = bag[j];
         bag[j] = tmp;
@@ -312,7 +331,8 @@
       return this.queue.slice(0, count);
     }
 
-    reset() {
+    reset(seed) {
+      this.rng = mulberry32(seed);
       this.queue = [];
       this.refill();
     }
@@ -328,6 +348,8 @@
       this.bestSprintMs = storedSprint > 0 ? storedSprint : null;
       this.mode = safeStorageGet(STORAGE.mode, "endless") === "sprint" ? "sprint" : "endless";
       this.bag = new BagRandomizer();
+      this.seed = 0;
+      this.challenge = null;
       this.resetState("idle");
     }
 
@@ -387,6 +409,10 @@
       if (this.status === "playing" || this.status === "paused" || this.status === "countdown") {
         return;
       }
+      if (this.challenge && this.challenge.mode !== mode) {
+        this.challenge = null;
+        this.emit("challengeExit");
+      }
       this.mode = mode;
       safeStorageSet(STORAGE.mode, mode);
       this.resetState("idle");
@@ -394,7 +420,8 @@
     }
 
     start() {
-      this.bag.reset();
+      this.seed = this.challenge ? this.challenge.seed : randomSeed();
+      this.bag.reset(this.seed);
       if (this.mode === "sprint") {
         this.resetState("countdown");
         this.countdownMs = CONFIG.COUNTDOWN_STEP_MS * 3;
@@ -1813,6 +1840,9 @@
       btnSound: $("btn-sound"),
       btnTheme: $("btn-theme"),
       banner: $("action-banner"),
+      challengeNote: $("challenge-note"),
+      btnShare: $("btn-share"),
+      shareStatus: $("share-status"),
       bannerTitle: $("banner-title"),
       bannerSub: $("banner-sub"),
       slotLabels: {},
@@ -2045,6 +2075,103 @@
         dom.overlayMeta.hidden = false;
         dom.btnStart.textContent = "再挑戰一次";
       }
+      syncChallenge(status);
+    }
+
+    function challengeResult() {
+      if (game.status === "finished") return Math.round(game.elapsedMs);
+      if (game.status === "gameover" && game.mode === "endless") return game.score;
+      return null;
+    }
+
+    function syncChallenge(status) {
+      const ch = game.challenge;
+      let note = "";
+      if (ch && ch.target !== null) {
+        const targetText = ch.mode === "sprint" ? formatTime(ch.target, 3) : `${formatNumber(ch.target)} 分`;
+        if (status === "idle") {
+          note = ch.mode === "sprint"
+            ? `朋友的戰帖：${targetText}。方塊順序和他一模一樣，看你能不能更快。`
+            : `朋友的戰帖：${targetText}。方塊順序和他一模一樣，看你能不能更高。`;
+        } else if (status === "finished") {
+          const diff = game.elapsedMs - ch.target;
+          note = diff < 0
+            ? `你贏了，比朋友快 ${(Math.abs(diff) / 1000).toFixed(3)} 秒。`
+            : `朋友領先 ${(diff / 1000).toFixed(3)} 秒，再來一次？`;
+        } else if (status === "gameover") {
+          if (ch.mode === "sprint") {
+            note = `朋友用 ${targetText} 跑完了，你還差 ${CONFIG.SPRINT_LINES - game.lines} 行。`;
+          } else {
+            const diff = game.score - ch.target;
+            note = diff > 0
+              ? `你贏了，多了 ${formatNumber(diff)} 分。`
+              : `朋友領先 ${formatNumber(-diff)} 分，再來一次？`;
+          }
+        }
+      } else if (ch && status === "idle") {
+        note = "朋友的戰帖：這局的方塊順序和他一模一樣。";
+      }
+      dom.challengeNote.dataset.tone = note.startsWith("你贏了") ? "win" : "";
+      dom.challengeNote.textContent = note;
+      dom.challengeNote.hidden = !note;
+      dom.btnShare.hidden = challengeResult() === null;
+      if (status !== lastOverlayStatus) {
+        dom.shareStatus.hidden = true;
+        lastOverlayStatus = status;
+      }
+    }
+
+    let lastOverlayStatus = "";
+
+    function buildChallengeUrl() {
+      const params = new URLSearchParams();
+      params.set("c", (game.seed >>> 0).toString(36));
+      params.set("m", game.mode === "sprint" ? "s" : "e");
+      params.set("r", String(challengeResult()));
+      return `${location.origin}${location.pathname}?${params.toString()}`;
+    }
+
+    async function shareChallenge() {
+      const result = challengeResult();
+      if (result === null) return;
+      const url = buildChallengeUrl();
+      const text = game.mode === "sprint"
+        ? `我在落塊 40 行競速跑了 ${formatTime(result, 3)}，用同一組方塊來挑戰我：`
+        : `我在落塊經典無盡拿了 ${formatNumber(result)} 分，用同一組方塊來挑戰我：`;
+      const say = (msg) => {
+        dom.shareStatus.textContent = msg;
+        dom.shareStatus.hidden = false;
+      };
+      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+        try {
+          await navigator.share({ title: "落塊 Blockfall", text, url });
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(`${text}${url}`);
+        say("連結已複製，貼給朋友就能挑戰。");
+      } catch (_err) {
+        say(url);
+      }
+    }
+
+    function readChallengeFromUrl() {
+      const params = new URLSearchParams(location.search);
+      const c = params.get("c");
+      const m = params.get("m");
+      const r = params.get("r");
+      if (!c || !/^[0-9a-z]{1,7}$/.test(c) || (m !== "s" && m !== "e")) return null;
+      const seed = parseInt(c, 36);
+      if (!(seed >= 0 && seed <= 0xffffffff)) return null;
+      let target = null;
+      if (r && /^\d{1,9}$/.test(r)) {
+        target = parseInt(r, 10);
+        if (m === "s" && target < 1000) target = null;
+      }
+      return { seed, mode: m === "s" ? "sprint" : "endless", target };
     }
 
     function syncUI() {
@@ -2143,6 +2270,11 @@
         dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS.perfect);
         restartAnimation(dom.boardWrap, "pulse-major");
       },
+      challengeExit: () => {
+        if (location.search && window.history && history.replaceState) {
+          history.replaceState(null, "", location.pathname);
+        }
+      },
       start: () => {
         renderer.fx.reset();
         shownScore = 0;
@@ -2207,6 +2339,17 @@
           next.focus();
         }
       });
+    });
+
+    const linkChallenge = readChallengeFromUrl();
+    if (linkChallenge) {
+      game.setMode(linkChallenge.mode);
+      game.challenge = linkChallenge;
+    }
+
+    dom.btnShare.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      shareChallenge();
     });
 
     applyTheme(currentTheme, false);
