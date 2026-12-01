@@ -367,6 +367,19 @@
       this.clearFlashTimer = 0;
       this.pendingClearInfo = null;
       this.dropTrails = [];
+      this.settle = null;
+    }
+
+    pieceCells(piece, offsetY) {
+      const cells = [];
+      for (let r = 0; r < piece.matrix.length; r++) {
+        for (let c = 0; c < piece.matrix[r].length; c++) {
+          if (piece.matrix[r][c]) {
+            cells.push({ x: piece.x + c, y: piece.y + r + (offsetY || 0) - CONFIG.HIDDEN_ROWS });
+          }
+        }
+      }
+      return cells;
     }
 
     setMode(mode) {
@@ -409,6 +422,7 @@
       this.status = "gameover";
       this.gameOverMs = 0;
       this.sound.play("gameOver");
+      this.emit("gameOver");
       this.emit("ui");
     }
 
@@ -587,7 +601,7 @@
         this.addScore(dropped * 2);
       }
       this.sound.play("hardDrop");
-      this.emit("hardDrop");
+      this.emit("hardDrop", { cells: this.pieceCells(this.current), type: this.current.type });
       this.lockCurrentPiece();
     }
 
@@ -645,6 +659,7 @@
       if (!piece) return;
 
       const isTSpin = this.detectTSpin();
+      this.emit("lock", { cells: this.pieceCells(piece), type: piece.type });
       let aboveVisible = true;
 
       for (let r = 0; r < piece.matrix.length; r++) {
@@ -712,10 +727,16 @@
       const rowsToRemove = new Set(this.clearingRows);
       const removedRows = this.clearingRows.slice();
       const kept = [];
+      const keptShift = [];
       for (let r = 0; r < this.totalRows; r++) {
         if (!rowsToRemove.has(r)) {
           kept.push(this.board[r]);
+          keptShift.push(removedRows.filter((x) => x > r).length);
         }
+      }
+      const shifts = Array(this.totalRows - kept.length).fill(0).concat(keptShift);
+      if (shifts.some((v) => v > 0)) {
+        this.settle = { shifts, age: 0, life: 170 };
       }
       while (kept.length < this.totalRows) {
         kept.unshift(Array(CONFIG.COLS).fill(null));
@@ -807,6 +828,7 @@
         tone,
         points: gained,
         count,
+        combo: this.combo,
         centerRow
       });
 
@@ -849,6 +871,11 @@
     }
 
     update(dtMs) {
+      if (this.settle) {
+        this.settle.age += dtMs;
+        if (this.settle.age >= this.settle.life) this.settle = null;
+      }
+
       if (this.dropTrails.length > 0) {
         this.dropTrails = this.dropTrails.filter((trail) => {
           trail.ttl -= dtMs;
@@ -914,15 +941,31 @@
     }
   }
 
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function easeOutBack(t) {
+    const c = 1.5;
+    return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+  }
+
+  const CELEBRATE_COLORS = ["I", "O", "T", "S", "Z", "J", "L"].map((k) => COLORS[k].light);
+
   class Effects {
     constructor() {
-      this.particles = [];
-      this.popups = [];
+      this.reset();
     }
 
     reset() {
       this.particles = [];
       this.popups = [];
+      this.impacts = [];
+      this.flashes = [];
+    }
+
+    spawn(p) {
+      if (this.particles.length < 320) this.particles.push(p);
     }
 
     burstRows(rows, cells, intensity) {
@@ -934,27 +977,104 @@
         for (let c = 0; c < CONFIG.COLS; c++) {
           const type = cells[i][c];
           if (!type) continue;
+          const spread = (c - (CONFIG.COLS - 1) / 2) / CONFIG.COLS;
           for (let k = 0; k < perCell; k++) {
-            if (this.particles.length > 260) return;
-            const spread = (c - (CONFIG.COLS - 1) / 2) / CONFIG.COLS;
-            this.particles.push({
+            this.spawn({
               x: c * size + size / 2 + (Math.random() - 0.5) * size * 0.7,
               y: vy0 * size + size / 2 + (Math.random() - 0.5) * size * 0.5,
-              vx: spread * 0.22 + (Math.random() - 0.5) * 0.2,
+              vx: spread * 0.24 + (Math.random() - 0.5) * 0.2,
               vy: -0.08 - Math.random() * 0.22 * intensity,
-              size: 2.5 + Math.random() * 3.5,
+              size: 3 + Math.random() * 3.5,
+              rot: Math.random() * Math.PI,
+              spin: (Math.random() - 0.5) * 0.012,
+              gravity: 0.0009,
               color: Math.random() < 0.35 ? COLORS[type].light : COLORS[type].fill,
+              glow: false,
               age: 0,
-              life: 520 + Math.random() * 360
+              life: 520 + Math.random() * 380
+            });
+          }
+          if (Math.random() < 0.45 * intensity) {
+            this.spawn({
+              x: c * size + size / 2,
+              y: vy0 * size + size / 2,
+              vx: spread * 0.3 + (Math.random() - 0.5) * 0.32,
+              vy: -0.12 - Math.random() * 0.3 * intensity,
+              size: 1.6 + Math.random() * 1.6,
+              rot: 0,
+              spin: 0,
+              gravity: 0.0005,
+              color: "#fffaf0",
+              glow: true,
+              age: 0,
+              life: 380 + Math.random() * 320
             });
           }
         }
       });
     }
 
-    popup(text, row, tone) {
+    impact(cells, type, strong) {
+      if (reducedMotion() || !cells.length) return;
+      this.impacts.push({ cells, age: 0, life: strong ? 200 : 130, strength: strong ? 0.6 : 0.32 });
+      if (!strong) return;
+      let bottom = -1;
+      cells.forEach((cell) => {
+        bottom = Math.max(bottom, cell.y);
+      });
+      cells.forEach((cell) => {
+        if (cell.y !== bottom) return;
+        for (let k = 0; k < 3; k++) {
+          const dir = Math.random() < 0.5 ? -1 : 1;
+          this.spawn({
+            x: (cell.x + 0.5) * CONFIG.CELL + (Math.random() - 0.5) * CONFIG.CELL,
+            y: (cell.y + 1) * CONFIG.CELL - 1,
+            vx: dir * (0.04 + Math.random() * 0.09),
+            vy: -0.03 - Math.random() * 0.07,
+            size: 1.5 + Math.random() * 2,
+            rot: 0,
+            spin: 0,
+            gravity: 0.0004,
+            color: COLORS[type].light,
+            glow: false,
+            age: 0,
+            life: 260 + Math.random() * 160
+          });
+        }
+      });
+    }
+
+    flash(color, strength) {
+      if (reducedMotion()) return;
+      this.flashes.push({ color, strength: strength || 0.2, age: 0, life: 300 });
+    }
+
+    celebrate() {
+      if (reducedMotion()) return;
+      const w = CONFIG.COLS * CONFIG.CELL;
+      const h = CONFIG.ROWS * CONFIG.CELL;
+      for (let i = 0; i < 110; i++) {
+        const fromLeft = i % 2 === 0;
+        this.spawn({
+          x: fromLeft ? Math.random() * w * 0.2 : w - Math.random() * w * 0.2,
+          y: h - 4,
+          vx: (fromLeft ? 1 : -1) * (0.04 + Math.random() * 0.16),
+          vy: -0.45 - Math.random() * 0.4,
+          size: 3 + Math.random() * 4,
+          rot: Math.random() * Math.PI,
+          spin: (Math.random() - 0.5) * 0.02,
+          gravity: 0.00085,
+          color: CELEBRATE_COLORS[i % CELEBRATE_COLORS.length],
+          glow: false,
+          age: 0,
+          life: 1300 + Math.random() * 600
+        });
+      }
+    }
+
+    popup(text, row, tone, emphasis) {
       const y = Math.max(1.2, Math.min(CONFIG.ROWS - 0.6, row + 0.5)) * CONFIG.CELL;
-      this.popups.push({ text, y, tone, age: 0, life: 900 });
+      this.popups.push({ text, y, tone, emphasis: emphasis || 0, age: 0, life: 950 });
       if (this.popups.length > 4) this.popups.shift();
     }
 
@@ -962,28 +1082,72 @@
       if (this.particles.length) {
         this.particles = this.particles.filter((p) => {
           p.age += dt;
-          p.vy += 0.0009 * dt;
+          p.vy += p.gravity * dt;
+          p.vx *= 1 - 0.0006 * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
+          p.rot += p.spin * dt;
           return p.age < p.life;
         });
       }
-      if (this.popups.length) {
-        this.popups = this.popups.filter((p) => {
-          p.age += dt;
-          return p.age < p.life;
-        });
+      const tick = (list) => list.filter((e) => {
+        e.age += dt;
+        return e.age < e.life;
+      });
+      if (this.popups.length) this.popups = tick(this.popups);
+      if (this.impacts.length) this.impacts = tick(this.impacts);
+      if (this.flashes.length) this.flashes = tick(this.flashes);
+    }
+
+    drawUnder(ctx, width, height) {
+      for (let i = 0; i < this.flashes.length; i++) {
+        const f = this.flashes[i];
+        const t = f.age / f.life;
+        ctx.globalAlpha = f.strength * Math.pow(1 - t, 2);
+        ctx.fillStyle = f.color;
+        ctx.fillRect(0, 0, width, height);
       }
+      ctx.globalAlpha = 1;
     }
 
     draw(ctx) {
+      const size = CONFIG.CELL;
+      for (let i = 0; i < this.impacts.length; i++) {
+        const im = this.impacts[i];
+        const t = im.age / im.life;
+        ctx.globalAlpha = im.strength * Math.pow(1 - t, 2);
+        ctx.fillStyle = "#ffffff";
+        im.cells.forEach((cell) => {
+          if (cell.y >= 0) ctx.fillRect(cell.x * size + 1, cell.y * size + 1, size - 2, size - 2);
+        });
+      }
+
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];
         const t = p.age / p.life;
-        ctx.globalAlpha = Math.max(0, 1 - t * t);
-        ctx.fillStyle = p.color;
+        const alpha = Math.max(0, 1 - t * t);
         const s = p.size * (1 - t * 0.4);
-        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+        if (p.glow) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = alpha * 0.35;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - s * 1.5, p.y - s * 1.5, s * 3, s * 3);
+          ctx.globalAlpha = alpha;
+          ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+          ctx.globalCompositeOperation = "source-over";
+        } else if (p.spin) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-s / 2, -s / 2, s, s);
+          ctx.restore();
+        } else {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+        }
       }
       ctx.globalAlpha = 1;
 
@@ -991,18 +1155,25 @@
       ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       const still = reducedMotion();
       for (let i = 0; i < this.popups.length; i++) {
         const p = this.popups[i];
         const t = p.age / p.life;
-        const rise = still ? 0 : 26 * (1 - Math.pow(1 - t, 3));
+        const rise = still ? 0 : 30 * easeOutCubic(Math.min(1, t * 1.4));
+        const pop = still ? 1 : 0.85 + 0.15 * easeOutBack(Math.min(1, t * 4.5));
+        const px = 17 + p.emphasis * 2;
+        ctx.font = `700 ${px}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
         ctx.globalAlpha = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
+        ctx.save();
+        ctx.translate(CONFIG.COLS * CONFIG.CELL / 2, p.y - rise);
+        ctx.scale(pop, pop);
         ctx.lineWidth = 4;
+        ctx.lineJoin = "round";
         ctx.strokeStyle = "rgba(12, 15, 20, 0.85)";
-        ctx.strokeText(p.text, CONFIG.COLS * CONFIG.CELL / 2, p.y - rise);
+        ctx.strokeText(p.text, 0, 0);
         ctx.fillStyle = TONE_COLORS[p.tone] || "#f8f5ef";
-        ctx.fillText(p.text, CONFIG.COLS * CONFIG.CELL / 2, p.y - rise);
+        ctx.fillText(p.text, 0, 0);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -1196,7 +1367,13 @@
         }
       }
 
+      this.fx.drawUnder(ctx, width, height);
+
       const clearingSet = new Set(game.clearingRows);
+      let settleK = 0;
+      if (game.settle && !reducedMotion()) {
+        settleK = 1 - easeOutCubic(Math.min(1, game.settle.age / game.settle.life));
+      }
 
       if (game.dropTrails.length > 0) {
         for (let i = 0; i < game.dropTrails.length; i++) {
@@ -1243,13 +1420,14 @@
           this.renderClearingRow(ctx, game, r, visibleRow);
           continue;
         }
+        const lift = settleK ? game.settle.shifts[r] * cellSize * settleK : 0;
         for (let c = 0; c < CONFIG.COLS; c++) {
           const cell = game.board[r][c];
           if (!cell) continue;
           this.drawCell(
             ctx,
             c * cellSize,
-            visibleRow * cellSize,
+            visibleRow * cellSize - lift,
             cellSize,
             r >= grayFromRow ? "X" : cell
           );
@@ -1743,7 +1921,8 @@
       dom.levelProgressLabel.textContent = copy.progress;
 
       if (game.mode === "endless") {
-        setSlot("hero", formatNumber(game.score));
+        if (game.score === 0 || game.status !== "playing" || reducedMotion()) shownScore = game.score;
+        setSlot("hero", formatNumber(Math.round(shownScore)));
         setSlot("a", String(game.level));
         setSlot("b", String(game.lines));
         setSlot("c", formatNumber(game.bestScore));
@@ -1775,9 +1954,33 @@
       dom.overlay.inert = !show;
     }
 
+    let overlayHoldUntil = 0;
+    let overlayHoldTimer = null;
+
+    function holdOverlay(ms) {
+      if (reducedMotion()) return;
+      overlayHoldUntil = performance.now() + ms;
+    }
+
     function syncOverlay() {
       const copy = MODE_COPY[game.mode];
       const status = game.status;
+      if (status === "gameover" || status === "finished") {
+        const wait = overlayHoldUntil - performance.now();
+        if (wait > 0) {
+          showOverlay(false);
+          dom.btnPause.disabled = true;
+          if (!overlayHoldTimer) {
+            overlayHoldTimer = setTimeout(() => {
+              overlayHoldTimer = null;
+              syncOverlay();
+            }, wait);
+          }
+          return;
+        }
+      } else {
+        overlayHoldUntil = 0;
+      }
       const canSwitch = status === "idle" || status === "gameover" || status === "finished";
       dom.modeSwitch.hidden = !canSwitch;
       dom.overlay.dataset.state = status;
@@ -1850,7 +2053,12 @@
 
     function onFeedback(info) {
       if (game.mode === "endless" && info.points > 0) {
-        renderer.fx.popup(`+${formatNumber(info.points)}`, info.centerRow, info.tone);
+        renderer.fx.popup(
+          `+${formatNumber(info.points)}`,
+          info.centerRow,
+          info.tone,
+          Math.min(6, Math.max(info.combo || 0, info.tier === "major" ? 3 : 0))
+        );
       }
       if (info.title) {
         showBanner(info, false);
@@ -1858,31 +2066,85 @@
       if (info.tier === "major") {
         dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS[info.tone] || "#f8f5ef");
         restartAnimation(dom.boardWrap, "pulse-major");
+        renderer.fx.flash(TONE_COLORS[info.tone] || "#f8f5ef", info.tone === "perfect" ? 0.3 : 0.2);
         if (info.tone === "quad" || info.tone === "perfect") {
           restartAnimation(dom.boardWrap, "shake");
         }
       }
-      dom.slotValues.hero.forEach((el) => restartAnimation(el, "tick"));
+      if (game.mode === "endless") {
+        dom.slotValues.hero.forEach((el) => restartAnimation(el, "tick"));
+      }
+    }
+
+    let justHardDropped = false;
+    let shownScore = 0;
+    let dangerOn = false;
+
+    function syncScoreTween(dt) {
+      if (game.mode !== "endless") return;
+      const target = game.score;
+      if (shownScore === target) return;
+      if (reducedMotion() || target < shownScore) {
+        shownScore = target;
+      } else {
+        const step = (target - shownScore) * Math.min(1, dt / 110);
+        shownScore = target - shownScore < 2 ? target : shownScore + Math.max(1, step);
+      }
+      setSlot("hero", formatNumber(Math.round(shownScore)));
+    }
+
+    function syncDanger() {
+      let danger = false;
+      if (game.status === "playing" || game.status === "gameover") {
+        for (let r = CONFIG.HIDDEN_ROWS; r < CONFIG.HIDDEN_ROWS + 4 && !danger; r++) {
+          if (game.board[r].some((cell) => cell !== null)) danger = true;
+        }
+      }
+      if (danger !== dangerOn) {
+        dangerOn = danger;
+        dom.boardWrap.classList.toggle("danger", danger);
+      }
     }
 
     game = new BlockfallGame(sound, {
       ui: syncUI,
       feedback: onFeedback,
-      hardDrop: () => restartAnimation(dom.boardWrap, "drop-bump"),
+      hardDrop: (info) => {
+        justHardDropped = true;
+        renderer.fx.impact(info.cells, info.type, true);
+        restartAnimation(dom.boardWrap, "drop-bump");
+      },
+      lock: (info) => {
+        if (justHardDropped) {
+          justHardDropped = false;
+          return;
+        }
+        renderer.fx.impact(info.cells, info.type, false);
+      },
+      gameOver: () => {
+        holdOverlay(game.mode === "endless" && game.isNewRecord ? 1100 : 750);
+        if (game.mode === "endless" && game.isNewRecord) renderer.fx.celebrate();
+      },
       clearStart: (info) => {
         renderer.fx.burstRows(info.rows, info.cells, info.count >= 4 || info.isTSpin ? 1.6 : 1);
       },
       levelUp: (level) => {
+        renderer.fx.flash("#e55b3c", 0.12);
         showBanner({ title: `等級 ${level}`, sub: "速度提升", tier: "level", tone: "neutral" }, true);
         dom.slotValues.a.forEach((el) => restartAnimation(el, "tick"));
         restartAnimation(dom.levelProgress, "flash");
       },
       finish: () => {
+        holdOverlay(1100);
+        renderer.fx.celebrate();
         dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS.perfect);
         restartAnimation(dom.boardWrap, "pulse-major");
       },
       start: () => {
         renderer.fx.reset();
+        shownScore = 0;
+        setSlot("hero", game.mode === "endless" ? "0" : formatTime(0, 2));
+        justHardDropped = false;
         hideBanner();
         dom.boardWrap.classList.remove("pulse-major", "shake", "drop-bump");
       }
@@ -1959,6 +2221,8 @@
       game.tickClock(raw);
       game.update(dt);
       syncClock();
+      syncScoreTween(raw);
+      syncDanger();
       renderer.render(game, dt);
 
       requestAnimationFrame(loop);
