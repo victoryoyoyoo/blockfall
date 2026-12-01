@@ -12,6 +12,7 @@
     LOCK_DELAY_MS: 500,
     MAX_LOCK_RESETS: 15,
     CLEAR_FLASH_MS: 210,
+    RUNE_FLASH_MS: 380,
     SPRINT_LINES: 40,
     COUNTDOWN_STEP_MS: 520,
     GAMEOVER_FADE_MS: 650
@@ -121,6 +122,29 @@
 
   function reducedMotion() {
     return motionQuery.matches;
+  }
+
+  const RUNES = {
+    bomb: { name: "炸彈", hint: "這一行消掉時，上下兩行一起炸掉", tone: "combo" },
+    laser: { name: "貫穿", hint: "這一行消掉時，整條直行一起清空", tone: "quad" },
+    prism: { name: "稜鏡", hint: "這一行消掉時，同顏色的方塊全部消失", tone: "tspin" }
+  };
+
+  function runeFor(seed, index) {
+    if (index < 3) return null;
+    const rng = mulberry32((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0);
+    if (rng() >= 0.17) return null;
+    const pick = rng();
+    return pick < 0.4 ? "bomb" : pick < 0.7 ? "laser" : "prism";
+  }
+
+  function runeOf(matrix) {
+    for (let r = 0; r < matrix.length; r++) {
+      for (let c = 0; c < matrix[r].length; c++) {
+        if (typeof matrix[r][c] === "string") return matrix[r][c];
+      }
+    }
+    return null;
   }
 
   function rotateMatrix(matrix, dir) {
@@ -313,6 +337,10 @@
           break;
         case "tspin":
           this.chime(Math.max(2, count), combo + 2, true);
+          break;
+        case "rune":
+          this.tone(150, 0.32, "sine", 0.16, 48);
+          this.chime(Math.min(4, count + 1), combo + 1, true);
           break;
         case "perfect":
           this.tone(523.25, 0.1, "triangle", 0.08);
@@ -596,6 +624,13 @@
       this.board = Array.from({ length: this.totalRows }, () =>
         Array(CONFIG.COLS).fill(null)
       );
+      this.runes = Array.from({ length: this.totalRows }, () =>
+        Array(CONFIG.COLS).fill(null)
+      );
+      this.drawIndex = 0;
+      this.holdRune = null;
+      this.clearingCells = [];
+      this.clearFlashTotal = CONFIG.CLEAR_FLASH_MS;
       this.status = status;
       this.score = 0;
       this.lines = 0;
@@ -702,19 +737,38 @@
       this.emit("ui");
     }
 
-    createPiece(type) {
+    createPiece(type, rune) {
       const matrix = SHAPES[type].map((row) => row.slice());
+      if (rune) {
+        let k = 0;
+        const target = type === "I" ? 2 : 1;
+        for (let r = 0; r < matrix.length; r++) {
+          for (let c = 0; c < matrix[r].length; c++) {
+            if (!matrix[r][c]) continue;
+            if (k === target) matrix[r][c] = rune;
+            k += 1;
+          }
+        }
+      }
       const x = Math.floor((CONFIG.COLS - matrix[0].length) / 2);
       const y = type === "I" ? CONFIG.HIDDEN_ROWS - 1 : CONFIG.HIDDEN_ROWS;
       return { type, matrix, rot: 0, x, y };
     }
 
-    spawnNext() {
-      this.spawnPiece(this.bag.next());
+    upcomingRunes(count) {
+      const out = [];
+      for (let i = 0; i < count; i++) out.push(runeFor(this.seed, this.drawIndex + i));
+      return out;
     }
 
-    spawnPiece(type) {
-      const piece = this.createPiece(type);
+    spawnNext() {
+      const rune = runeFor(this.seed, this.drawIndex);
+      this.drawIndex += 1;
+      this.spawnPiece(this.bag.next(), rune);
+    }
+
+    spawnPiece(type, rune) {
+      const piece = this.createPiece(type, rune);
       let lifted = 0;
       while (!this.isValid(piece.matrix, piece.x, piece.y) && lifted < CONFIG.HIDDEN_ROWS) {
         piece.y -= 1;
@@ -730,6 +784,7 @@
       this.lockResets = 0;
       this.lastMoveWasRotation = false;
       this.updateGroundedState();
+      if (rune) this.emit("runeSpawn", rune);
     }
 
     isValid(matrix, offsetX, offsetY) {
@@ -871,13 +926,17 @@
     hold() {
       if (!this.canAct() || !this.canHold) return false;
       const activeType = this.current.type;
+      const activeRune = runeOf(this.current.matrix);
       if (this.holdType === null) {
         this.holdType = activeType;
+        this.holdRune = activeRune;
         this.spawnNext();
       } else {
         const swapType = this.holdType;
+        const swapRune = this.holdRune;
         this.holdType = activeType;
-        this.spawnPiece(swapType);
+        this.holdRune = activeRune;
+        this.spawnPiece(swapType, swapRune);
       }
       if (this.status !== "playing") return false;
       this.canHold = false;
@@ -936,6 +995,7 @@
           }
           if (y >= 0 && y < this.totalRows) {
             this.board[y][x] = piece.type;
+            this.runes[y][x] = typeof piece.matrix[r][c] === "string" ? piece.matrix[r][c] : null;
           }
         }
       }
@@ -958,15 +1018,24 @@
       }
 
       if (fullRows.length > 0) {
-        this.clearingRows = fullRows;
-        this.clearFlashTimer = CONFIG.CLEAR_FLASH_MS;
-        this.pendingClearInfo = { count: fullRows.length, isTSpin };
+        const blast = this.resolveRunes(fullRows);
+        this.clearingRows = blast.rows;
+        this.clearingCells = blast.cells;
+        this.clearFlashTotal = blast.fired.length ? CONFIG.RUNE_FLASH_MS : CONFIG.CLEAR_FLASH_MS;
+        this.clearFlashTimer = this.clearFlashTotal;
+        this.pendingClearInfo = { count: fullRows.length, isTSpin, fired: blast.fired, extra: blast.rows.length - fullRows.length, extraCells: blast.cells.length };
         this.emit("clearStart", {
-          rows: fullRows.slice(),
-          cells: fullRows.map((r) => this.board[r].slice()),
+          rows: blast.rows.slice(),
+          cells: blast.rows.map((r) => this.board[r].slice()),
           count: fullRows.length,
           isTSpin
         });
+        if (blast.fired.length) {
+          this.emit("runeBlast", {
+            fired: blast.fired,
+            cells: blast.cells.map((k) => ({ r: k.r, c: k.c, type: this.board[k.r][k.c] }))
+          });
+        }
       } else {
         this.combo = -1;
         if (isTSpin) {
@@ -987,14 +1056,73 @@
       }
     }
 
+    resolveRunes(fullRows) {
+      const cols = CONFIG.COLS;
+      const rows = new Set(fullRows);
+      const cells = new Set();
+      const seen = new Set();
+      const queue = [];
+      const fired = [];
+      const consider = (r, c) => {
+        const key = r * cols + c;
+        if (seen.has(key) || !this.runes[r][c]) return;
+        seen.add(key);
+        queue.push({ r, c, kind: this.runes[r][c] });
+      };
+      const addRow = (r) => {
+        if (r < 0 || r >= this.totalRows || rows.has(r)) return;
+        if (!this.board[r].some((cell) => cell !== null)) return;
+        rows.add(r);
+        for (let c = 0; c < cols; c++) consider(r, c);
+      };
+      const addCell = (r, c) => {
+        if (this.board[r][c] === null) return;
+        cells.add(r * cols + c);
+        consider(r, c);
+      };
+      rows.forEach((r) => {
+        for (let c = 0; c < cols; c++) consider(r, c);
+      });
+      while (queue.length) {
+        const hit = queue.shift();
+        fired.push(hit);
+        if (hit.kind === "bomb") {
+          addRow(hit.r - 1);
+          addRow(hit.r + 1);
+        } else if (hit.kind === "laser") {
+          for (let r = 0; r < this.totalRows; r++) addCell(r, hit.c);
+        } else if (hit.kind === "prism") {
+          const color = this.board[hit.r][hit.c];
+          for (let r = 0; r < this.totalRows; r++) {
+            for (let c = 0; c < cols; c++) {
+              if (this.board[r][c] === color) addCell(r, c);
+            }
+          }
+        }
+      }
+      const cellList = [];
+      cells.forEach((key) => {
+        const r = Math.floor(key / cols);
+        if (!rows.has(r)) cellList.push({ r, c: key % cols });
+      });
+      return { rows: Array.from(rows).sort((a, b) => a - b), cells: cellList, fired };
+    }
+
     commitLineClear() {
+      this.clearingCells.forEach(({ r, c }) => {
+        this.board[r][c] = null;
+        this.runes[r][c] = null;
+      });
+      this.clearingCells = [];
       const rowsToRemove = new Set(this.clearingRows);
       const removedRows = this.clearingRows.slice();
       const kept = [];
+      const keptRunes = [];
       const keptShift = [];
       for (let r = 0; r < this.totalRows; r++) {
         if (!rowsToRemove.has(r)) {
           kept.push(this.board[r]);
+          keptRunes.push(this.runes[r]);
           keptShift.push(removedRows.filter((x) => x > r).length);
         }
       }
@@ -1004,10 +1132,12 @@
       }
       while (kept.length < this.totalRows) {
         kept.unshift(Array(CONFIG.COLS).fill(null));
+        keptRunes.unshift(Array(CONFIG.COLS).fill(null));
       }
       this.board = kept;
+      this.runes = keptRunes;
 
-      const { count, isTSpin } = this.pendingClearInfo;
+      const { count, isTSpin, fired, extra, extraCells } = this.pendingClearInfo;
       this.clearingRows = [];
       this.pendingClearInfo = null;
 
@@ -1030,18 +1160,23 @@
       if (perfect) {
         gained += [0, 800, 1200, 1800, 2000][count] * this.level;
       }
+      if (fired.length) {
+        gained += (extra * CONFIG.COLS + extraCells) * 20 * this.level * fired.length;
+      }
 
       this.backToBack = isDifficult;
       this.addScore(gained);
 
       const prevLevel = this.level;
-      this.lines += count;
+      this.lines += removedRows.length;
       if (this.mode === "endless") {
         this.level = Math.floor(this.lines / 10) + 1;
       }
 
       const chimeInfo = { count, combo: this.combo };
-      if (perfect) {
+      if (fired.length) {
+        this.sound.play("rune", chimeInfo);
+      } else if (perfect) {
         this.sound.play("perfect");
       } else if (isTSpin) {
         this.sound.play("tspin", chimeInfo);
@@ -1066,6 +1201,12 @@
       } else if (count >= 2) {
         title = names[count];
       }
+      if (fired.length) {
+        const lead = RUNES[fired[0].kind];
+        title = fired.length > 1 ? `${lead.name}連鎖` : lead.name;
+        tone = lead.tone;
+        tier = "major";
+      }
       if (perfect) {
         title = "全消";
         tone = "perfect";
@@ -1073,6 +1214,7 @@
       }
 
       const subs = [];
+      if (fired.length > 1) subs.push(`${fired.length} 個特殊方塊`);
       if (b2b) subs.push("Back-to-Back");
       if (this.combo > 0) subs.push(`${this.combo} 連擊`);
       if (!title && this.combo > 0) {
@@ -1281,6 +1423,48 @@
             });
           }
         }
+      });
+    }
+
+    burstCells(cells) {
+      if (reducedMotion()) return;
+      const size = CONFIG.CELL;
+      cells.forEach((cell) => {
+        if (!cell.type) return;
+        const cx = cell.c * size + size / 2;
+        const cy = (cell.r - CONFIG.HIDDEN_ROWS) * size + size / 2;
+        for (let k = 0; k < 4; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const v = 0.06 + Math.random() * 0.16;
+          this.spawn({
+            x: cx,
+            y: cy,
+            vx: Math.cos(a) * v,
+            vy: Math.sin(a) * v - 0.05,
+            size: 2.5 + Math.random() * 3,
+            rot: Math.random() * Math.PI,
+            spin: (Math.random() - 0.5) * 0.014,
+            gravity: 0.0008,
+            color: Math.random() < 0.4 ? COLORS[cell.type].light : COLORS[cell.type].fill,
+            glow: false,
+            age: 0,
+            life: 460 + Math.random() * 320
+          });
+        }
+        this.spawn({
+          x: cx,
+          y: cy,
+          vx: (Math.random() - 0.5) * 0.2,
+          vy: -0.1 - Math.random() * 0.2,
+          size: 1.8 + Math.random() * 1.6,
+          rot: 0,
+          spin: 0,
+          gravity: 0.0005,
+          color: "#fffaf0",
+          glow: true,
+          age: 0,
+          life: 360 + Math.random() * 300
+        });
       });
     }
 
@@ -1518,6 +1702,58 @@
       ctx.globalAlpha = 1;
     }
 
+    drawRune(ctx, px, py, size, kind, alpha) {
+      const cx = px + size / 2;
+      const cy = py + size / 2;
+      const s = size / 30;
+      ctx.save();
+      ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+      ctx.fillStyle = "rgba(12, 15, 20, 0.62)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 9.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fffaf0";
+      ctx.fillStyle = "#fffaf0";
+      ctx.lineWidth = 2 * s;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      if (kind === "bomb") {
+        for (let i = 0; i < 8; i++) {
+          const a = (Math.PI / 4) * i + Math.PI / 8;
+          const len = i % 2 ? 4.8 : 6.8;
+          ctx.moveTo(cx + Math.cos(a) * 3 * s, cy + Math.sin(a) * 3 * s);
+          ctx.lineTo(cx + Math.cos(a) * len * s, cy + Math.sin(a) * len * s);
+        }
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 1.8 * s, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === "laser") {
+        ctx.moveTo(cx, cy - 6.5 * s);
+        ctx.lineTo(cx, cy + 6.5 * s);
+        ctx.moveTo(cx - 3 * s, cy - 3.5 * s);
+        ctx.lineTo(cx, cy - 6.5 * s);
+        ctx.lineTo(cx + 3 * s, cy - 3.5 * s);
+        ctx.moveTo(cx - 3 * s, cy + 3.5 * s);
+        ctx.lineTo(cx, cy + 6.5 * s);
+        ctx.lineTo(cx + 3 * s, cy + 3.5 * s);
+        ctx.stroke();
+      } else {
+        ctx.moveTo(cx, cy - 6 * s);
+        ctx.lineTo(cx + 5 * s, cy);
+        ctx.lineTo(cx, cy + 6 * s);
+        ctx.lineTo(cx - 5 * s, cy);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx - 5 * s, cy);
+        ctx.lineTo(cx + 5 * s, cy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     drawGhostCell(ctx, px, py, size, type) {
       const palette = COLORS[type];
       ctx.save();
@@ -1531,9 +1767,9 @@
       ctx.restore();
     }
 
-    drawPreviewPiece(ctx, type, centerX, centerY, cellSize, dimmed, align, edge) {
+    drawPreviewPiece(ctx, type, centerX, centerY, cellSize, dimmed, align, edge, rune) {
       if (!type) return;
-      const matrix = SHAPES[type];
+      const matrix = rune ? BlockfallGame.prototype.createPiece.call(null, type, rune).matrix : SHAPES[type];
       let minR = matrix.length;
       let maxR = -1;
       let minC = matrix[0].length;
@@ -1563,6 +1799,7 @@
           const px = startX + (c - minC) * cellSize;
           const py = startY + (r - minR) * cellSize;
           this.drawCell(ctx, px, py, cellSize, type, dimmed ? 0.4 : 1);
+          if (typeof matrix[r][c] === "string") this.drawRune(ctx, px, py, cellSize, matrix[r][c], dimmed ? 0.4 : 1);
         }
       }
     }
@@ -1578,7 +1815,7 @@
       const size = CONFIG.CELL;
       const width = CONFIG.COLS * size;
       const py = visibleRow * size;
-      const progress = 1 - Math.max(0, game.clearFlashTimer) / CONFIG.CLEAR_FLASH_MS;
+      const progress = 1 - Math.max(0, game.clearFlashTimer) / game.clearFlashTotal;
 
       if (reducedMotion()) {
         ctx.fillStyle = "#faf8f3";
@@ -1589,6 +1826,7 @@
       for (let c = 0; c < CONFIG.COLS; c++) {
         const cell = game.board[row][c];
         if (cell) this.drawCell(ctx, c * size, py, size, cell);
+        if (game.runes[row][c]) this.drawRune(ctx, c * size, py, size, game.runes[row][c]);
       }
 
       ctx.fillStyle = `rgba(250, 248, 243, ${0.15 + progress * 0.8})`;
@@ -1652,6 +1890,8 @@
       this.fx.drawUnder(ctx, width, height);
 
       const clearingSet = new Set(game.clearingRows);
+      const blastSet = new Set(game.clearingCells.map((k) => k.r * CONFIG.COLS + k.c));
+      const blastProgress = 1 - Math.max(0, game.clearFlashTimer) / game.clearFlashTotal;
       let settleK = 0;
       if (game.settle && !reducedMotion()) {
         settleK = 1 - easeOutCubic(Math.min(1, game.settle.age / game.settle.life));
@@ -1706,13 +1946,18 @@
         for (let c = 0; c < CONFIG.COLS; c++) {
           const cell = game.board[r][c];
           if (!cell) continue;
-          this.drawCell(
-            ctx,
-            c * cellSize,
-            visibleRow * cellSize - lift,
-            cellSize,
-            r >= grayFromRow ? "X" : cell
-          );
+          const px = c * cellSize;
+          const py = visibleRow * cellSize - lift;
+          const gray = r >= grayFromRow;
+          this.drawCell(ctx, px, py, cellSize, gray ? "X" : cell);
+          const rune = game.runes[r][c];
+          if (rune && !gray) this.drawRune(ctx, px, py, cellSize, rune);
+          if (blastSet.size && blastSet.has(r * CONFIG.COLS + c)) {
+            const k = reducedMotion() ? 1 : blastProgress;
+            ctx.fillStyle = `rgba(255, 250, 240, ${0.2 + k * 0.75})`;
+            const inset = k * k * (cellSize / 2 - 1);
+            ctx.fillRect(px + 1 + inset, py + 1 + inset, cellSize - 2 - inset * 2, cellSize - 2 - inset * 2);
+          }
         }
       }
 
@@ -1743,6 +1988,9 @@
             const vr = piece.y + r - CONFIG.HIDDEN_ROWS;
             if (vr < 0) continue;
             this.drawCell(ctx, (piece.x + c) * cellSize, vr * cellSize, cellSize, piece.type, activeAlpha);
+            if (typeof piece.matrix[r][c] === "string") {
+              this.drawRune(ctx, (piece.x + c) * cellSize, vr * cellSize, cellSize, piece.matrix[r][c], activeAlpha);
+            }
           }
         }
       }
@@ -1811,7 +2059,7 @@
         ctx.scale(pop, pop);
         ctx.translate(-60, -48);
         const wide = !this.compactQuery.matches;
-        this.drawPreviewPiece(ctx, game.holdType, 60, 48, 22, !game.canHold, wide ? "right" : null, 118);
+        this.drawPreviewPiece(ctx, game.holdType, 60, 48, 22, !game.canHold, wide ? "right" : null, 118, game.holdRune);
         ctx.restore();
       }
     }
@@ -1820,11 +2068,12 @@
       const ctx = this.nextCtx;
       ctx.clearRect(0, 0, this.nextW, this.nextH);
       const nextPieces = game.bag.peek(3);
+      const runes = game.status === "idle" ? [null, null, null] : game.upcomingRunes(3);
       nextPieces.forEach((type, idx) => {
         const size = idx === 0 ? 24 : 20;
         const x = this.nextHorizontal ? 48 + idx * 96 : 60;
         const y = this.nextHorizontal ? 48 : 48 + idx * 96;
-        this.drawPreviewPiece(ctx, type, x, y, size, false, this.nextHorizontal ? null : "left", 2);
+        this.drawPreviewPiece(ctx, type, x, y, size, false, this.nextHorizontal ? null : "left", 2, runes[idx]);
       });
     }
   }
@@ -2538,6 +2787,7 @@
       }
     }
 
+    const runesShown = new Set();
     let justHardDropped = false;
     let shownScore = 0;
     let dangerOn = false;
@@ -2602,6 +2852,16 @@
         dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS.perfect);
         restartAnimation(dom.boardWrap, "pulse-major");
       },
+      runeSpawn: (kind) => {
+        if (runesShown.has(kind)) return;
+        runesShown.add(kind);
+        showBanner({ title: `特殊方塊：${RUNES[kind].name}`, sub: RUNES[kind].hint, tier: "minor", tone: "neutral" }, true);
+      },
+      runeBlast: (info) => {
+        renderer.fx.burstCells(info.cells);
+        renderer.fx.flash(TONE_COLORS[RUNES[info.fired[0].kind].tone], 0.24);
+        restartAnimation(dom.boardWrap, "shake");
+      },
       challengeExit: () => {
         if (location.search && window.history && history.replaceState) {
           history.replaceState(null, "", location.pathname);
@@ -2610,6 +2870,7 @@
       start: () => {
         renderer.fx.reset();
         music.reset();
+        runesShown.clear();
         shownScore = 0;
         recordFlashed = false;
         setSlot("hero", game.mode === "endless" ? "0" : formatTime(0, 2));
