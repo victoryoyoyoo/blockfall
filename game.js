@@ -1245,12 +1245,20 @@
     }
 
     setupHiDPI(canvas, logicalW, logicalH) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = logicalW * dpr;
-      canvas.height = logicalH * dpr;
+      const dpr = window.devicePixelRatio || 1;
+      const shown = canvas.getBoundingClientRect().width || logicalW;
+      const scale = Math.min(4, Math.max(1, (shown / logicalW) * dpr));
+      canvas.width = Math.round(logicalW * scale);
+      canvas.height = Math.round(logicalH * scale);
       const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
       return ctx;
+    }
+
+    resize() {
+      this.boardCtx = this.setupHiDPI(this.boardCanvas, 300, 600);
+      this.holdCtx = this.setupHiDPI(this.holdCanvas, 120, 96);
+      this.setupNext();
     }
 
     drawCell(ctx, px, py, size, type, alpha) {
@@ -2406,6 +2414,31 @@
       e.currentTarget.blur();
       shareChallenge();
     });
+
+    const touchQuery = window.matchMedia("(pointer: coarse)");
+
+    function fitLayout() {
+      let zoom = 1;
+      if (!renderer.compactQuery.matches) {
+        const reserved = touchQuery.matches ? 270 : 196;
+        const byHeight = (window.innerHeight - reserved) / 616;
+        const byWidth = (window.innerWidth - 48) / 760;
+        zoom = Math.max(0.7, Math.min(1.8, byHeight, byWidth));
+      }
+      dom.root.style.setProperty("--layout-zoom", zoom.toFixed(3));
+      renderer.resize();
+    }
+
+    let fitQueued = false;
+    window.addEventListener("resize", () => {
+      if (fitQueued) return;
+      fitQueued = true;
+      requestAnimationFrame(() => {
+        fitQueued = false;
+        fitLayout();
+      });
+    });
+    fitLayout();
 
     applyTheme(currentTheme, false);
     syncSoundButton();

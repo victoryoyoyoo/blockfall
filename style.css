@@ -89,7 +89,7 @@ kbd {
 
 .app-shell {
   min-height: 100dvh;
-  max-width: 880px;
+  max-width: calc(880px * var(--layout-zoom, 1));
   margin: 0 auto;
   padding: 18px 20px 24px;
   display: flex;
@@ -204,6 +204,7 @@ kbd {
 }
 
 .game-layout {
+  zoom: var(--layout-zoom, 1);
   display: grid;
   grid-template-columns: 184px auto 184px;
   justify-content: center;
@@ -500,9 +501,8 @@ kbd {
 
 #board-canvas {
   display: block;
-  width: min(300px, calc((100dvh - 200px) / 2));
-  height: auto;
-  aspect-ratio: 1 / 2;
+  width: 300px;
+  height: 600px;
   background: var(--board-bg);
   border-radius: 8px;
 }
@@ -1242,10 +1242,6 @@ kbd {
   .touch-btn.touch-btn-accent {
     width: 64px;
     height: 64px;
-  }
-
-  #board-canvas {
-    width: min(300px, calc((100dvh - 270px) / 2));
   }
 }
 
