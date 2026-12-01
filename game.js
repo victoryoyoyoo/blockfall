@@ -327,7 +327,7 @@
       if (this.bus) return;
       const filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = 3200;
+      filter.frequency.value = 5200;
       this.bus = ctx.createGain();
       this.bus.gain.value = 0;
       this.bus.connect(filter);
@@ -358,7 +358,7 @@
       const now = ctx.currentTime;
       this.bus.gain.cancelScheduledValues(now);
       this.bus.gain.setValueAtTime(this.bus.gain.value, now);
-      this.bus.gain.linearRampToValueAtTime(0.42, now + 0.4);
+      this.bus.gain.linearRampToValueAtTime(0.5, now + 0.4);
       this.nextTime = now + 0.06;
       this.timer = setInterval(() => this.schedule(ctx), 25);
     }
@@ -415,23 +415,23 @@
         if (note) {
           let hold = 1;
           while (eighth + hold < 8 && SONG.lead[bar][eighth + hold] === 0 && hold < 3) hold += 1;
-          this.voice(ctx, "square", midiToHz(note), t, sixteenth * 2 * hold * 0.9, 0.05);
-          this.voice(ctx, "triangle", midiToHz(note), t, sixteenth * 2 * hold * 0.9, 0.06);
+          this.voice(ctx, "square", midiToHz(note), t, sixteenth * 2 * hold * 0.9, 0.11);
+          this.voice(ctx, "triangle", midiToHz(note), t, sixteenth * 2 * hold * 0.9, 0.12);
         }
-        const b = chord.root + SONG.bass[eighth];
-        this.voice(ctx, "triangle", midiToHz(b), t, sixteenth * 1.7, 0.2);
+        const b = chord.root + 12 + SONG.bass[eighth];
+        this.voice(ctx, "triangle", midiToHz(b), t, sixteenth * 1.7, 0.16);
       }
 
       const arp = chord.tones[[0, 1, 2, 1][pos % 4]] + 12;
-      this.voice(ctx, "sine", midiToHz(arp), t, sixteenth * 0.9, 0.025);
+      this.voice(ctx, "triangle", midiToHz(arp), t, sixteenth * 0.9, 0.06);
 
       if (pos % 4 === 0) {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = "sine";
-        osc.frequency.setValueAtTime(130, t);
+        osc.frequency.setValueAtTime(170, t);
         osc.frequency.exponentialRampToValueAtTime(45, t + 0.12);
-        g.gain.setValueAtTime(pos % 8 === 0 ? 0.32 : 0.18, t);
+        g.gain.setValueAtTime(pos % 8 === 0 ? 0.2 : 0.12, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
         osc.connect(g);
         g.connect(this.bus);
@@ -446,7 +446,7 @@
         src.buffer = this.noise;
         hp.type = "highpass";
         hp.frequency.value = 6000;
-        g.gain.setValueAtTime(0.05, t);
+        g.gain.setValueAtTime(0.09, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
         src.connect(hp);
         hp.connect(g);
