@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>落塊 Blockfall｜經典無盡與 40 行競速</title>
   <meta name="description" content="打開就能玩的網頁方塊消除遊戲。SRS 旋轉、7-bag、Hold、T-Spin 判定，支援經典無盡與 40 行競速兩種模式，桌機鍵盤與手機觸控都順手。">
   <meta name="theme-color" content="#f4f1ea">
@@ -28,11 +28,11 @@
           <rect x="8.3" y="8.3" width="7.4" height="7.4" rx="1.4" fill="#9b5de5"/>
         </svg>
         <h1 class="brand-title">落塊<span class="brand-latin">Blockfall</span></h1>
-        <span id="mode-chip" class="mode-chip">經典無盡</span>
       </div>
       <div class="top-actions">
         <button id="btn-theme" class="icon-btn" type="button" title="切換深色／淺色主題">深色</button>
-        <button id="btn-sound" class="icon-btn" type="button" aria-pressed="false" title="切換音效 (M)">音效：開</button>
+        <button id="btn-music" class="icon-btn" type="button" title="切換背景音樂 (B)">音樂<span class="btn-state">：開</span></button>
+        <button id="btn-sound" class="icon-btn" type="button" title="切換音效 (M)">音效<span class="btn-state">：開</span></button>
         <button id="btn-pause" class="icon-btn" type="button" disabled title="暫停 / 繼續 (P)">暫停</button>
         <button id="btn-restart" class="icon-btn" type="button" title="重新開始 (R)">重來</button>
       </div>
@@ -58,14 +58,13 @@
     </section>
 
     <main class="game-layout">
-      <aside class="side-panel left-panel">
+      <aside class="side-panel left-panel" aria-label="保留與分數">
         <section class="panel-card hold-card enter" style="--i: 2">
           <div class="card-head">
             <h2 class="card-title">保留</h2>
-            <span class="key-hint">C / Shift</span>
           </div>
-          <div class="mini-canvas-wrap">
-            <canvas id="hold-canvas" width="120" height="96" aria-label="保留方塊預覽"></canvas>
+          <div class="preview">
+            <canvas id="hold-canvas" role="img" width="120" height="96" aria-label="保留方塊預覽"></canvas>
           </div>
         </section>
 
@@ -100,7 +99,7 @@
 
       <section class="board-stage enter" style="--i: 1" aria-label="主遊戲區">
         <div class="board-wrap">
-          <canvas id="board-canvas" width="300" height="600" aria-label="遊戲棋盤"></canvas>
+          <canvas id="board-canvas" role="img" width="300" height="600" aria-label="遊戲棋盤"></canvas>
           <div id="action-banner" class="action-banner" aria-live="polite">
             <span id="banner-title" class="banner-title"></span>
             <span id="banner-sub" class="banner-sub" hidden></span>
@@ -127,13 +126,13 @@
         </div>
       </section>
 
-      <aside class="side-panel right-panel">
+      <aside class="side-panel right-panel" aria-label="接下來與個人紀錄">
         <section class="panel-card next-card enter" style="--i: 2">
           <div class="card-head">
             <h2 class="card-title">接下來</h2>
           </div>
-          <div class="mini-canvas-wrap next-canvas-wrap">
-            <canvas id="next-canvas" width="120" height="288" aria-label="接下來三個方塊"></canvas>
+          <div class="preview">
+            <canvas id="next-canvas" role="img" width="120" height="288" aria-label="接下來三個方塊"></canvas>
           </div>
         </section>
 
@@ -161,16 +160,17 @@
         <li><span class="keys"><kbd>C</kbd></span>保留</li>
         <li><span class="keys"><kbd>P</kbd></span>暫停</li>
         <li><span class="keys"><kbd>R</kbd></span>重來</li>
+        <li><span class="keys"><kbd>B</kbd></span>音樂</li>
       </ul>
     </section>
 
     <section class="touch-controls enter" style="--i: 3" aria-label="觸控操作按鈕">
-      <div class="touch-group touch-dpad">
+      <div class="touch-group">
         <button class="touch-btn" type="button" data-action="left" aria-label="向左移動">◀</button>
         <button class="touch-btn" type="button" data-action="down" aria-label="軟降">▼</button>
         <button class="touch-btn" type="button" data-action="right" aria-label="向右移動">▶</button>
       </div>
-      <div class="touch-group touch-actions">
+      <div class="touch-group">
         <button class="touch-btn" type="button" data-action="hold" aria-label="保留方塊">保留</button>
         <button class="touch-btn" type="button" data-action="rotate-ccw" aria-label="逆時針旋轉">↺</button>
         <button class="touch-btn" type="button" data-action="rotate-cw" aria-label="順時針旋轉">↻</button>

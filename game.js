@@ -22,6 +22,7 @@
     sprintBest: "blockfall_sprint_best_ms_v1",
     mode: "blockfall_mode_v1",
     muted: "blockfall_muted_v1",
+    music: "blockfall_music_v1",
     theme: "blockfall_theme_v1"
   };
 
@@ -111,7 +112,7 @@
     "LLSSTTOOJI",
     "ZZ.TTJJJJ.",
     "LZZ.TOOSS.",
-    "LLLTTTOOSSI".slice(0, 10)
+    "LLLTTTOOSS"
   ];
 
   const motionQuery = window.matchMedia
@@ -281,6 +282,180 @@
     }
   }
 
+  const SONG = {
+    chords: [
+      { root: 45, tones: [57, 60, 64] },
+      { root: 41, tones: [57, 60, 65] },
+      { root: 48, tones: [55, 60, 64] },
+      { root: 43, tones: [55, 59, 62] },
+      { root: 45, tones: [57, 60, 64] },
+      { root: 41, tones: [57, 60, 65] },
+      { root: 48, tones: [55, 60, 64] },
+      { root: 40, tones: [56, 59, 64] }
+    ],
+    lead: [
+      [76, 0, 69, 0, 72, 74, 76, 0],
+      [77, 76, 74, 72, 69, 0, 0, 0],
+      [67, 0, 72, 0, 76, 79, 76, 0],
+      [74, 0, 71, 0, 67, 0, 0, 0],
+      [69, 72, 76, 81, 79, 76, 0, 0],
+      [77, 0, 76, 0, 72, 0, 69, 0],
+      [76, 74, 72, 74, 76, 0, 79, 0],
+      [74, 0, 0, 71, 0, 0, 68, 0]
+    ],
+    bass: [0, 0, 12, 0, 7, 0, 12, 7]
+  };
+
+  function midiToHz(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  class MusicEngine {
+    constructor(sound) {
+      this.sound = sound;
+      this.enabled = safeStorageGet(STORAGE.music, "1") === "1";
+      this.playing = false;
+      this.bus = null;
+      this.timer = null;
+      this.step = 0;
+      this.nextTime = 0;
+      this.bpm = 112;
+      this.noise = null;
+    }
+
+    setup(ctx) {
+      if (this.bus) return;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 3200;
+      this.bus = ctx.createGain();
+      this.bus.gain.value = 0;
+      this.bus.connect(filter);
+      filter.connect(ctx.destination);
+      const len = Math.floor(ctx.sampleRate * 0.05);
+      this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+
+    toggle() {
+      this.enabled = !this.enabled;
+      safeStorageSet(STORAGE.music, this.enabled ? "1" : "0");
+      if (!this.enabled) this.stop();
+      return this.enabled;
+    }
+
+    setTempo(level, mode) {
+      this.bpm = mode === "sprint" ? 136 : Math.min(160, 108 + (level - 1) * 5);
+    }
+
+    start() {
+      if (!this.enabled || this.playing) return;
+      const ctx = this.sound.ensureContext();
+      if (!ctx) return;
+      this.setup(ctx);
+      this.playing = true;
+      const now = ctx.currentTime;
+      this.bus.gain.cancelScheduledValues(now);
+      this.bus.gain.setValueAtTime(this.bus.gain.value, now);
+      this.bus.gain.linearRampToValueAtTime(0.16, now + 0.4);
+      this.nextTime = now + 0.06;
+      this.timer = setInterval(() => this.schedule(ctx), 25);
+    }
+
+    stop() {
+      if (!this.playing) return;
+      this.playing = false;
+      clearInterval(this.timer);
+      this.timer = null;
+      const ctx = this.sound.ctx;
+      if (ctx && this.bus) {
+        const now = ctx.currentTime;
+        this.bus.gain.cancelScheduledValues(now);
+        this.bus.gain.setValueAtTime(this.bus.gain.value, now);
+        this.bus.gain.linearRampToValueAtTime(0, now + 0.25);
+      }
+    }
+
+    reset() {
+      this.step = 0;
+    }
+
+    schedule(ctx) {
+      const sixteenth = 60 / this.bpm / 4;
+      while (this.nextTime < ctx.currentTime + 0.12) {
+        this.playStep(ctx, this.step, this.nextTime, sixteenth);
+        this.nextTime += sixteenth;
+        this.step = (this.step + 1) % (SONG.chords.length * 16);
+      }
+    }
+
+    voice(ctx, type, freq, t, dur, peak) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
+      g.connect(this.bus);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+
+    playStep(ctx, step, t, sixteenth) {
+      const bar = Math.floor(step / 16);
+      const pos = step % 16;
+      const chord = SONG.chords[bar];
+
+      if (pos % 2 === 0) {
+        const eighth = pos / 2;
+        const note = SONG.lead[bar][eighth];
+        if (note) {
+          let hold = 1;
+          while (eighth + hold < 8 && SONG.lead[bar][eighth + hold] === 0 && hold < 3) hold += 1;
+          this.voice(ctx, "square", midiToHz(note), t, sixteenth * 2 * hold * 0.9, 0.05);
+          this.voice(ctx, "triangle", midiToHz(note), t, sixteenth * 2 * hold * 0.9, 0.06);
+        }
+        const b = chord.root + SONG.bass[eighth];
+        this.voice(ctx, "triangle", midiToHz(b), t, sixteenth * 1.7, 0.2);
+      }
+
+      const arp = chord.tones[[0, 1, 2, 1][pos % 4]] + 12;
+      this.voice(ctx, "sine", midiToHz(arp), t, sixteenth * 0.9, 0.025);
+
+      if (pos % 4 === 0) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(130, t);
+        osc.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+        g.gain.setValueAtTime(pos % 8 === 0 ? 0.32 : 0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+        osc.connect(g);
+        g.connect(this.bus);
+        osc.start(t);
+        osc.stop(t + 0.16);
+      }
+
+      if (pos % 4 === 2) {
+        const src = ctx.createBufferSource();
+        const hp = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        src.buffer = this.noise;
+        hp.type = "highpass";
+        hp.frequency.value = 6000;
+        g.gain.setValueAtTime(0.05, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(this.bus);
+        src.start(t);
+      }
+    }
+  }
+
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function () {
@@ -393,12 +568,12 @@
       this.settle = null;
     }
 
-    pieceCells(piece, offsetY) {
+    pieceCells(piece) {
       const cells = [];
       for (let r = 0; r < piece.matrix.length; r++) {
         for (let c = 0; c < piece.matrix[r].length; c++) {
           if (piece.matrix[r][c]) {
-            cells.push({ x: piece.x + c, y: piece.y + r + (offsetY || 0) - CONFIG.HIDDEN_ROWS });
+            cells.push({ x: piece.x + c, y: piece.y + r - CONFIG.HIDDEN_ROWS });
           }
         }
       }
@@ -407,6 +582,7 @@
 
     setMode(mode) {
       if (mode !== "endless" && mode !== "sprint") return;
+      if (mode === this.mode) return;
       if (this.status === "playing" || this.status === "paused" || this.status === "countdown") {
         return;
       }
@@ -644,6 +820,7 @@
         this.holdType = activeType;
         this.spawnPiece(swapType);
       }
+      if (this.status !== "playing") return false;
       this.canHold = false;
       this.sound.play("hold");
       this.emit("ui");
@@ -1212,6 +1389,8 @@
     }
   }
 
+  const BOARD_BG = "#181d24";
+
   const TONE_COLORS = {
     neutral: "#f8f5ef",
     quad: "#7ad8ee",
@@ -1365,7 +1544,7 @@
 
       const squash = progress * progress * (size / 2 - 1);
       if (squash > 0.5) {
-        ctx.fillStyle = "#181d24";
+        ctx.fillStyle = BOARD_BG;
         ctx.fillRect(0, py, width, squash);
         ctx.fillRect(0, py + size - squash, width, squash);
       }
@@ -1377,7 +1556,7 @@
       const width = CONFIG.COLS * cellSize;
       const height = CONFIG.ROWS * cellSize;
 
-      ctx.fillStyle = "#181d24";
+      ctx.fillStyle = BOARD_BG;
       ctx.fillRect(0, 0, width, height);
 
       ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
@@ -1626,6 +1805,7 @@
         "KeyP",
         "KeyR",
         "KeyM",
+        "KeyB",
         "ShiftLeft",
         "ShiftRight"
       ]);
@@ -1643,6 +1823,10 @@
 
         if (e.code === "KeyM") {
           this.uiActions.toggleSound();
+          return;
+        }
+        if (e.code === "KeyB") {
+          this.uiActions.toggleMusic();
           return;
         }
         if (e.code === "KeyP" || e.code === "Escape") {
@@ -1805,6 +1989,10 @@
           if (repeatable) {
             this.touchRepeatDelay = setTimeout(() => {
               this.touchRepeatTimer = setInterval(() => {
+                if (this.game.status !== "playing") {
+                  this.clearTouchRepeat();
+                  return;
+                }
                 this.triggerTouchAction(action);
               }, 50);
             }, 170);
@@ -1878,13 +2066,13 @@
       overlayScore: $("overlay-score"),
       overlayMeta: $("overlay-meta"),
       modeSwitch: $("mode-switch"),
-      modeChip: $("mode-chip"),
       recEndless: $("rec-endless"),
       recSprint: $("rec-sprint"),
       btnStart: $("btn-start"),
       btnPause: $("btn-pause"),
       btnRestart: $("btn-restart"),
       btnSound: $("btn-sound"),
+      btnMusic: $("btn-music"),
       btnTheme: $("btn-theme"),
       banner: $("action-banner"),
       challengeNote: $("challenge-note"),
@@ -1906,6 +2094,7 @@
       : [];
 
     const sound = new SoundEngine();
+    const music = new MusicEngine(sound);
     const renderer = new Renderer(dom.boardCanvas, dom.holdCanvas, dom.nextCanvas);
     let game;
 
@@ -1946,6 +2135,11 @@
       dom.bannerSub.hidden = !data.sub;
       dom.banner.dataset.tier = data.tier || "minor";
       dom.banner.dataset.tone = data.tone || "neutral";
+      if (data.tone && data.tone !== "neutral") {
+        dom.banner.style.setProperty("--banner-tone", TONE_COLORS[data.tone]);
+      } else {
+        dom.banner.style.removeProperty("--banner-tone");
+      }
       dom.banner.classList.remove("visible");
       void dom.banner.offsetWidth;
       dom.banner.classList.add("visible");
@@ -1968,9 +2162,24 @@
       dom.banner.classList.remove("visible");
     }
 
+    function syncMusic() {
+      const live = game.status === "playing" || game.status === "countdown";
+      if (live && music.enabled && !sound.muted) {
+        music.setTempo(game.level, game.mode);
+        music.start();
+      } else {
+        music.stop();
+      }
+    }
+
+    function syncMusicButton() {
+      dom.btnMusic.innerHTML = `音樂<span class="btn-state">：${music.enabled ? "開" : "關"}</span>`;
+      dom.btnMusic.classList.toggle("is-off", !music.enabled);
+    }
+
     function syncSoundButton() {
-      dom.btnSound.textContent = sound.muted ? "音效：關" : "音效：開";
-      dom.btnSound.setAttribute("aria-pressed", sound.muted ? "true" : "false");
+      dom.btnSound.innerHTML = `音效<span class="btn-state">：${sound.muted ? "關" : "開"}</span>`;
+      dom.btnSound.classList.toggle("is-off", sound.muted);
     }
 
     function setSlot(slot, value) {
@@ -2039,8 +2248,6 @@
         btn.tabIndex = active ? 0 : -1;
       });
       dom.modeSwitch.dataset.active = game.mode;
-      dom.modeChip.textContent = MODE_COPY[game.mode].name;
-      dom.root.dataset.mode = game.mode;
     }
 
     function showOverlay(show) {
@@ -2078,7 +2285,6 @@
       }
       const canSwitch = status === "idle" || status === "gameover" || status === "finished";
       dom.modeSwitch.hidden = !canSwitch;
-      dom.overlay.dataset.state = status;
 
       if (status === "playing" || status === "countdown") {
         showOverlay(false);
@@ -2149,6 +2355,7 @@
     function syncChallenge(status) {
       const ch = game.challenge;
       let note = "";
+      let won = false;
       if (ch && ch.target !== null) {
         const targetText = ch.mode === "sprint" ? formatTime(ch.target, 3) : `${formatNumber(ch.target)} 分`;
         if (status === "idle") {
@@ -2156,24 +2363,26 @@
             ? `朋友的戰帖：${targetText}。方塊順序和他一模一樣，看你能不能更快。`
             : `朋友的戰帖：${targetText}。方塊順序和他一模一樣，看你能不能更高。`;
         } else if (status === "finished") {
-          const diff = game.elapsedMs - ch.target;
-          note = diff < 0
-            ? `你贏了，比朋友快 ${(Math.abs(diff) / 1000).toFixed(3)} 秒。`
-            : `朋友領先 ${(diff / 1000).toFixed(3)} 秒，再來一次？`;
+          const diff = Math.round(game.elapsedMs) - ch.target;
+          won = diff < 0;
+          if (won) note = `你贏了，比朋友快 ${(-diff / 1000).toFixed(3)} 秒。`;
+          else if (diff === 0) note = "跟朋友一樣快，平手。";
+          else note = `朋友領先 ${(diff / 1000).toFixed(3)} 秒，再來一次？`;
         } else if (status === "gameover") {
           if (ch.mode === "sprint") {
             note = `朋友用 ${targetText} 跑完了，你還差 ${CONFIG.SPRINT_LINES - game.lines} 行。`;
           } else {
             const diff = game.score - ch.target;
-            note = diff > 0
-              ? `你贏了，多了 ${formatNumber(diff)} 分。`
-              : `朋友領先 ${formatNumber(-diff)} 分，再來一次？`;
+            won = diff > 0;
+            if (won) note = `你贏了，多了 ${formatNumber(diff)} 分。`;
+            else if (diff === 0) note = "跟朋友同分，平手。";
+            else note = `朋友領先 ${formatNumber(-diff)} 分，再來一次？`;
           }
         }
       } else if (ch && status === "idle") {
         note = "朋友的戰帖：這局的方塊順序和他一模一樣。";
       }
-      dom.challengeNote.dataset.tone = note.startsWith("你贏了") ? "win" : "";
+      dom.challengeNote.classList.toggle("is-win", won);
       dom.challengeNote.textContent = note;
       dom.challengeNote.hidden = !note;
       dom.btnShare.hidden = challengeResult() === null;
@@ -2241,6 +2450,7 @@
       syncRecords();
       syncModeSwitch();
       syncOverlay();
+      syncMusic();
     }
 
     function onFeedback(info) {
@@ -2304,7 +2514,7 @@
       hardDrop: (info) => {
         justHardDropped = true;
         renderer.fx.impact(info.cells, info.type, true);
-        restartAnimation(dom.boardWrap, "drop-bump");
+        if (!dom.boardWrap.classList.contains("shake")) restartAnimation(dom.boardWrap, "drop-bump");
       },
       lock: (info) => {
         if (justHardDropped) {
@@ -2339,6 +2549,7 @@
       },
       start: () => {
         renderer.fx.reset();
+        music.reset();
         shownScore = 0;
         recordFlashed = false;
         setSlot("hero", game.mode === "endless" ? "0" : formatTime(0, 2));
@@ -2348,10 +2559,21 @@
       }
     });
 
+    dom.boardWrap.addEventListener("animationend", (e) => {
+      if (e.animationName === "board-shake") dom.boardWrap.classList.remove("shake");
+      if (e.animationName === "board-drop-bump") dom.boardWrap.classList.remove("drop-bump");
+    });
+
     const uiActions = {
       toggleSound: () => {
         sound.toggleMute();
         syncSoundButton();
+        syncMusic();
+      },
+      toggleMusic: () => {
+        music.toggle();
+        syncMusicButton();
+        syncMusic();
       },
       setMode: (mode) => {
         game.setMode(mode);
@@ -2378,6 +2600,11 @@
     dom.btnRestart.addEventListener("click", (e) => {
       e.currentTarget.blur();
       game.start();
+    });
+
+    dom.btnMusic.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      uiActions.toggleMusic();
     });
 
     dom.btnSound.addEventListener("click", (e) => {
@@ -2442,6 +2669,7 @@
 
     applyTheme(currentTheme, false);
     syncSoundButton();
+    syncMusicButton();
     syncUI();
     renderer.render(game, 0);
 
