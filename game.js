@@ -1920,17 +1920,6 @@
       });
     }
 
-    roundRectPath(ctx, x, y, w, h, r) {
-      const radius = Math.min(r, w / 2, h / 2);
-      ctx.beginPath();
-      ctx.moveTo(x + radius, y);
-      ctx.arcTo(x + w, y, x + w, y + h, radius);
-      ctx.arcTo(x + w, y + h, x, y + h, radius);
-      ctx.arcTo(x, y + h, x, y, radius);
-      ctx.arcTo(x, y, x + w, y, radius);
-      ctx.closePath();
-    }
-
     drawCell(ctx, px, py, size, type, alpha) {
       const palette = COLORS[type];
       const theme = getThemePalette();
@@ -2081,7 +2070,7 @@
       const progress = 1 - Math.max(0, game.clearFlashTimer) / game.clearFlashTotal;
 
       if (reducedMotion()) {
-        ctx.fillStyle = "#faf8f3";
+        ctx.fillStyle = document.documentElement.dataset.theme === "light" ? "#8fd0f2" : "#faf8f3";
         ctx.fillRect(1, py + 1, width - 2, size - 2);
         return;
       }
@@ -2092,14 +2081,17 @@
         if (game.runes[row][c]) this.drawRune(ctx, c * size, py, size, game.runes[row][c]);
       }
 
-      ctx.fillStyle = `rgba(250, 248, 243, ${0.15 + progress * 0.8})`;
+      const light = document.documentElement.dataset.theme === "light";
+      const flash = light ? "120, 196, 238" : "250, 248, 243";
+      const band = light ? "24, 130, 184" : "255, 255, 255";
+      ctx.fillStyle = `rgba(${flash}, ${0.15 + progress * 0.8})`;
       ctx.fillRect(0, py + 1, width, size - 2);
 
       const bandX = -60 + progress * (width + 120);
       const grad = ctx.createLinearGradient(bandX - 60, 0, bandX + 60, 0);
-      grad.addColorStop(0, "rgba(255, 255, 255, 0)");
-      grad.addColorStop(0.5, "rgba(255, 255, 255, 0.95)");
-      grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      grad.addColorStop(0, `rgba(${band}, 0)`);
+      grad.addColorStop(0.5, `rgba(${band}, 0.9)`);
+      grad.addColorStop(1, `rgba(${band}, 0)`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, py, width, size);
 
