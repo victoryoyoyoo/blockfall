@@ -14,22 +14,23 @@
   <meta name="author" content="victoryoyoyoo">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1326'/%3E%3Crect x='5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='20' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='16.5' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Orbitron:wght@800;900&family=Silkscreen:wght@700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
   <script src="./game.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="top-bar enter" style="--i: 0">
-      <div class="brand">
+      <div class="brand-mobile">
         <svg class="brand-mark" viewBox="0 0 24 16" aria-hidden="true">
-          <rect x="0" y="0" width="7.4" height="7.4" rx="1.4" fill="#2a9d8f"/>
-          <rect x="8.3" y="0" width="7.4" height="7.4" rx="1.4" fill="#2a9d8f"/>
-          <rect x="16.6" y="0" width="7.4" height="7.4" rx="1.4" fill="#2a9d8f"/>
-          <rect x="8.3" y="8.3" width="7.4" height="7.4" rx="1.4" fill="#2a9d8f"/>
+          <rect x="0" y="0" width="7.4" height="7.4" rx="1.4" fill="#18d8f5"/>
+          <rect x="8.3" y="0" width="7.4" height="7.4" rx="1.4" fill="#18d8f5"/>
+          <rect x="16.6" y="0" width="7.4" height="7.4" rx="1.4" fill="#18d8f5"/>
+          <rect x="8.3" y="8.3" width="7.4" height="7.4" rx="1.4" fill="#18d8f5"/>
         </svg>
-        <h1 class="brand-title">落塊<span class="brand-latin">BLOCKFALL</span></h1>
-        <span id="mode-tag" class="tag">經典無盡</span>
-        <span id="level-tag" class="tag tag-level">LV 01</span>
+        <span class="brand-zh-mobile">落塊</span>
       </div>
       <nav class="top-actions" aria-label="遊戲設定">
         <button id="btn-mode" class="ctl-btn" type="button" title="切換模式">模式</button>
@@ -61,11 +62,22 @@
     </section>
 
     <main class="cabinet">
+      <svg class="cabinet-bezel" viewBox="0 0 940 680" preserveAspectRatio="none" aria-hidden="true">
+        <polygon class="bezel-outer" points="22,6 218,6 232,20 708,20 722,6 918,6 934,22 934,195 920,210 920,470 934,485 934,658 918,674 22,674 6,658 6,485 20,470 20,210 6,195 6,22"/>
+        <polygon class="bezel-inner" points="28,13 213,13 227,27 713,27 727,13 912,13 926,27 926,190 912,205 912,475 926,490 926,653 912,667 28,667 14,653 14,490 28,475 28,205 14,190 14,27"/>
+      </svg>
+
+      <div class="cabinet-marquee">
+        <span id="mode-tag" class="wing-tag">經典無盡</span>
+        <h1 class="marquee-title"><span class="brand-accent">BLOCK</span><span class="brand-main">FALL</span></h1>
+        <span id="level-tag" class="wing-tag wing-level">LV 01</span>
+      </div>
+
       <div class="game-layout">
         <aside class="side-panel left-panel" aria-label="保留與分數">
-          <section class="panel hold-card enter" style="--i: 2">
-            <h2 class="panel-head">HOLD</h2>
-            <div class="panel-body preview">
+          <section class="arcade-slot hold-card enter" style="--i: 2">
+            <h2 class="slot-label">HOLD</h2>
+            <div class="slot-box preview">
               <canvas id="hold-canvas" role="img" width="120" height="84" aria-label="保留方塊"></canvas>
             </div>
           </section>
@@ -128,7 +140,9 @@
             <div id="fever" class="fever" aria-label="FEVER 能量">
               <span class="fever-label">FEVER</span>
               <div class="fever-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="FEVER 能量">
+                <div class="fever-led-bg" aria-hidden="true"></div>
                 <div id="fever-fill" class="fever-fill"></div>
+                <div class="fever-led-mask" aria-hidden="true"></div>
               </div>
               <span id="fever-key" class="fever-key"><kbd>E</kbd></span>
             </div>
@@ -136,8 +150,8 @@
         </section>
 
         <aside class="side-panel right-panel" aria-label="接下來與行數">
-          <section class="panel next-card enter" style="--i: 2">
-            <h2 class="panel-head">NEXT</h2>
+          <section class="arcade-slot next-card enter" style="--i: 2">
+            <h2 class="slot-label">NEXT</h2>
             <div class="next-list">
               <div class="next-slot next-first">
                 <span class="next-index">#1</span>

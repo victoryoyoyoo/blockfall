@@ -27,20 +27,20 @@
     itemsBest: "blockfall_items_best_v1",
     dailyBest: "blockfall_daily_best_v1",
     music: "blockfall_music_v1",
-    theme: "blockfall_theme_v1"
+    theme: "blockfall_theme_v4"
   };
 
   const PIECE_TYPES = ["I", "O", "T", "S", "Z", "J", "L"];
 
   const COLORS = {
-    I: { fill: "#e06c5a", light: "#f09d8f", dark: "#b04838" },
-    O: { fill: "#5b67c9", light: "#8f98e3", dark: "#3d479a" },
-    T: { fill: "#2a9d8f", light: "#67c7ba", dark: "#1b7166" },
-    S: { fill: "#d8a640", light: "#ecc878", dark: "#a77c22" },
-    Z: { fill: "#a25c9e", light: "#c98fc5", dark: "#763e73" },
-    J: { fill: "#d9638b", light: "#ec95b2", dark: "#a94468" },
-    L: { fill: "#7fa24a", light: "#a9c77a", dark: "#5b7832" },
-    X: { fill: "#3b424d", light: "#4d5561", dark: "#2b3139" }
+    I: { fill: "#18d8f5", light: "#8ef4ff", dark: "#008ab3" },
+    O: { fill: "#ffc824", light: "#ffec85", dark: "#c28000" },
+    T: { fill: "#b04dff", light: "#daa6ff", dark: "#6d1ec2" },
+    S: { fill: "#20d467", light: "#80f5ad", dark: "#0c8a3d" },
+    Z: { fill: "#ff4858", light: "#ff99a2", dark: "#b81a28" },
+    J: { fill: "#3878ff", light: "#8cb4ff", dark: "#1646ba" },
+    L: { fill: "#ff801f", light: "#ffbd7a", dark: "#bd4700" },
+    X: { fill: "#3c4a66", light: "#5c6f94", dark: "#222c40" }
   };
 
   const SHAPES = {
@@ -1847,7 +1847,25 @@
     }
   }
 
-  const BOARD_BG = "#181d24";
+  function getThemePalette() {
+    const isDark = document.documentElement.dataset.theme !== "light";
+    if (isDark) {
+      return {
+        boardBg: "#060e21",
+        grid: "rgba(76, 138, 224, 0.16)",
+        cellBorder: "rgba(3, 8, 18, 0.85)",
+        ghostStroke: "rgba(180, 224, 255, 0.55)",
+        ghostFill: "rgba(94, 231, 255, 0.08)"
+      };
+    }
+    return {
+      boardBg: "#edf2f8",
+      grid: "rgba(36, 62, 108, 0.13)",
+      cellBorder: "rgba(18, 32, 58, 0.72)",
+      ghostStroke: "rgba(36, 62, 108, 0.5)",
+      ghostFill: "rgba(36, 62, 108, 0.07)"
+    };
+  }
 
   const TONE_COLORS = {
     neutral: "#f8f5ef",
@@ -1890,22 +1908,50 @@
       });
     }
 
+    roundRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
     drawCell(ctx, px, py, size, type, alpha) {
       const palette = COLORS[type];
+      const theme = getThemePalette();
+      ctx.save();
       if (alpha !== undefined) {
         ctx.globalAlpha = alpha;
       }
-      ctx.fillStyle = palette.fill;
-      ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
 
+      ctx.fillStyle = theme.cellBorder;
+      ctx.fillRect(px, py, size, size);
+
+      const x = px + 1;
+      const y = py + 1;
+      const w = size - 2;
+      const h = size - 2;
+
+      const grad = ctx.createLinearGradient(x, y, x, y + h);
+      grad.addColorStop(0, palette.light);
+      grad.addColorStop(0.2, palette.fill);
+      grad.addColorStop(1, palette.fill);
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      const bev = Math.max(2, Math.round(size * 0.1));
       ctx.fillStyle = palette.light;
-      ctx.fillRect(px + 1, py + 1, size - 2, 3);
-      ctx.fillRect(px + 1, py + 1, 3, size - 2);
+      ctx.fillRect(x, y, w, bev);
+      ctx.fillRect(x, y, bev, h);
 
       ctx.fillStyle = palette.dark;
-      ctx.fillRect(px + 1, py + size - 4, size - 2, 3);
-      ctx.fillRect(px + size - 4, py + 1, 3, size - 2);
-      ctx.globalAlpha = 1;
+      ctx.fillRect(x, y + h - bev, w, bev);
+      ctx.fillRect(x + w - bev, y, bev, h);
+
+      ctx.restore();
     }
 
     drawRune(ctx, px, py, size, kind, alpha) {
@@ -1961,14 +2007,13 @@
     }
 
     drawGhostCell(ctx, px, py, size, type) {
-      const palette = COLORS[type];
+      const theme = getThemePalette();
       ctx.save();
-      ctx.fillStyle = palette.fill;
-      ctx.globalAlpha = 0.1;
+      ctx.fillStyle = theme.ghostFill;
       ctx.fillRect(px + 2, py + 2, size - 4, size - 4);
-      ctx.strokeStyle = palette.light;
-      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = theme.ghostStroke;
       ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 2]);
       ctx.strokeRect(px + 2.5, py + 2.5, size - 5, size - 5);
       ctx.restore();
     }
@@ -2048,7 +2093,7 @@
 
       const squash = progress * progress * (size / 2 - 1);
       if (squash > 0.5) {
-        ctx.fillStyle = BOARD_BG;
+        ctx.fillStyle = getThemePalette().boardBg;
         ctx.fillRect(0, py, width, squash);
         ctx.fillRect(0, py + size - squash, width, squash);
       }
@@ -2060,10 +2105,11 @@
       const width = CONFIG.COLS * cellSize;
       const height = CONFIG.ROWS * cellSize;
 
-      ctx.fillStyle = BOARD_BG;
+      const theme = getThemePalette();
+      ctx.fillStyle = theme.boardBg;
       ctx.fillRect(0, 0, width, height);
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+      ctx.strokeStyle = theme.grid;
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let c = 1; c < CONFIG.COLS; c++) {
@@ -2657,11 +2703,9 @@
     let game;
 
     const storedTheme = safeStorageGet(STORAGE.theme, "");
-    const prefersLight =
-      window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
     let currentTheme = storedTheme === "dark" || storedTheme === "light"
       ? storedTheme
-      : prefersLight ? "light" : "dark";
+      : "dark";
 
     function applyTheme(theme, persist) {
       currentTheme = theme;
@@ -2669,7 +2713,7 @@
       if (persist) safeStorageSet(STORAGE.theme, theme);
       dom.btnTheme.textContent = theme === "dark" ? "淺色" : "深色";
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", theme === "dark" ? "#0b1022" : "#e9e4d8");
+      if (meta) meta.setAttribute("content", theme === "dark" ? "#060e21" : "#dde5ef");
     }
 
     function restartAnimation(el, className) {
