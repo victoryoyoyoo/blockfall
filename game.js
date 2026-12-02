@@ -2831,14 +2831,18 @@
     let game;
 
     const storedTheme = safeStorageGet(STORAGE.theme, "");
-    let currentTheme = storedTheme === "dark" || storedTheme === "light"
-      ? storedTheme
-      : "dark";
+    const systemLight = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+    const systemTheme = () => (systemLight && systemLight.matches ? "light" : "dark");
+    let themeChosen = storedTheme === "dark" || storedTheme === "light";
+    let currentTheme = themeChosen ? storedTheme : systemTheme();
 
     function applyTheme(theme, persist) {
       currentTheme = theme;
       dom.root.dataset.theme = theme;
-      if (persist) safeStorageSet(STORAGE.theme, theme);
+      if (persist) {
+        safeStorageSet(STORAGE.theme, theme);
+        themeChosen = true;
+      }
       invalidateThemePalette();
       dom.btnTheme.textContent = theme === "dark" ? "淺色" : "深色";
       const meta = document.querySelector('meta[name="theme-color"]');
@@ -3643,6 +3647,13 @@
     if (compactQuery.addEventListener) compactQuery.addEventListener("change", queueFit);
 
     applyTheme(currentTheme, false);
+    if (systemLight) {
+      const followSystem = () => {
+        if (!themeChosen) applyTheme(systemTheme(), false);
+      };
+      if (systemLight.addEventListener) systemLight.addEventListener("change", followSystem);
+      else if (systemLight.addListener) systemLight.addListener(followSystem);
+    }
     syncSoundButton();
     syncMusicButton();
     syncUI();
