@@ -1223,7 +1223,7 @@ kbd {
 }
 
 .enter {
-  animation: enter-up 460ms var(--ease-out) both;
+  animation: enter-up 460ms var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 50ms);
 }
 
@@ -1580,6 +1580,20 @@ kbd {
 
   .touch-act {
     gap: 6px;
+  }
+}
+
+@media (max-width: 767px) {
+  .board-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    padding: 20px;
+    border-radius: 0;
+  }
+
+  .overlay-card {
+    max-width: 320px;
   }
 }
 
