@@ -1847,7 +1847,18 @@
     }
   }
 
+  let cachedThemePalette = null;
+
+  function invalidateThemePalette() {
+    cachedThemePalette = null;
+  }
+
   function getThemePalette() {
+    if (!cachedThemePalette) cachedThemePalette = buildThemePalette();
+    return cachedThemePalette;
+  }
+
+  function buildThemePalette() {
     const isDark = document.documentElement.dataset.theme !== "light";
     if (isDark) {
       return {
@@ -2711,6 +2722,7 @@
       currentTheme = theme;
       dom.root.dataset.theme = theme;
       if (persist) safeStorageSet(STORAGE.theme, theme);
+      invalidateThemePalette();
       dom.btnTheme.textContent = theme === "dark" ? "淺色" : "深色";
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute("content", theme === "dark" ? "#060e21" : "#dde5ef");
@@ -2724,6 +2736,8 @@
     }
 
     let bannerTimer = null;
+
+    let bannerQueueTimer = null;
     let queuedBanner = null;
 
     function showBanner(data, queue) {
@@ -2752,13 +2766,18 @@
         if (queuedBanner) {
           const next = queuedBanner;
           queuedBanner = null;
-          setTimeout(() => showBanner(next, false), 140);
+          bannerQueueTimer = setTimeout(() => {
+            bannerQueueTimer = null;
+            showBanner(next, false);
+          }, 140);
         }
       }, data.tier === "major" ? 1300 : 1000);
     }
 
     function hideBanner() {
       queuedBanner = null;
+      if (bannerQueueTimer) clearTimeout(bannerQueueTimer);
+      bannerQueueTimer = null;
       if (bannerTimer) clearTimeout(bannerTimer);
       bannerTimer = null;
       dom.banner.classList.remove("visible");

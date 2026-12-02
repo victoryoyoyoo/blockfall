@@ -5,23 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>落塊 Blockfall｜方塊消除街機</title>
   <meta name="description" content="打開就能玩的網頁方塊消除街機。經典無盡、40 行競速、道具狂熱、每日挑戰四種模式，FEVER 能量條與會連鎖引爆的特殊方塊，桌機鍵盤與手機觸控都順手。">
-  <meta name="theme-color" content="#0e1326">
+  <meta name="theme-color" content="#060e21">
+  <link rel="canonical" href="https://victoryoyoyoo.github.io/blockfall/">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="落塊 Blockfall">
+  <meta property="og:locale" content="zh_TW">
   <meta property="og:title" content="落塊 Blockfall｜方塊消除街機">
   <meta property="og:url" content="https://victoryoyoyoo.github.io/blockfall/">
   <meta property="og:description" content="每日挑戰大家抽到一樣的方塊，打完複製戰績貼到群組比。">
   <meta property="og:image" content="https://victoryoyoyoo.github.io/blockfall/assets/og.png">
   <meta name="author" content="victoryoyoyoo">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="落塊 Blockfall 深色街機畫面，中間是棋盤，兩側是保留、分數與接下來的方塊">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1326'/%3E%3Crect x='5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='20' y='9' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3Crect x='12.5' y='16.5' width='7' height='7' rx='1.5' fill='%232a9d8f'/%3E%3C/svg%3E">
+  <meta name="twitter:title" content="落塊 Blockfall｜方塊消除街機">
+  <meta name="twitter:description" content="每日挑戰大家抽到一樣的方塊，打完複製戰績貼到群組比。">
+  <meta name="twitter:image" content="https://victoryoyoyoo.github.io/blockfall/assets/og.png">
+  <meta name="twitter:image:alt" content="落塊 Blockfall 深色街機畫面">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060e21'/%3E%3Crect x='5' y='9' width='7' height='7' rx='1.5' fill='%2318d8f5'/%3E%3Crect x='12.5' y='9' width='7' height='7' rx='1.5' fill='%2318d8f5'/%3E%3Crect x='20' y='9' width='7' height='7' rx='1.5' fill='%2318d8f5'/%3E%3Crect x='12.5' y='16.5' width='7' height='7' rx='1.5' fill='%2318d8f5'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Orbitron:wght@800;900&family=Silkscreen:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css">
-  <script src="./game.js" defer></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script src="./game.js?v=3" defer></script>
 </head>
 <body>
   <div class="app-shell">
+    <h1 class="sr-only">落塊 Blockfall</h1>
     <header class="top-bar enter" style="--i: 0">
       <div class="brand-mobile">
         <svg class="brand-mark" viewBox="0 0 24 16" aria-hidden="true">
@@ -69,7 +80,7 @@
 
       <div class="cabinet-marquee">
         <span id="mode-tag" class="wing-tag">經典無盡</span>
-        <h1 class="marquee-title"><span class="brand-accent">BLOCK</span><span class="brand-main">FALL</span></h1>
+        <p class="marquee-title" aria-hidden="true"><span class="brand-accent">BLOCK</span><span class="brand-main">FALL</span></p>
         <span id="level-tag" class="wing-tag wing-level">LV 01</span>
       </div>
 
