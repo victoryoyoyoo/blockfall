@@ -20,11 +20,11 @@ Kuaifall (said "kwai-fall") takes its name from 落塊, Chinese for "falling blo
 | Item frenzy | Marked special blocks show up at random and can set off chain reactions. |
 | Daily challenge | Today's date (on your own device) decides the piece order, so everyone gets exactly the same pieces that day. Hit "Copy result" when you finish and paste it into your group chat. |
 
-Scoring follows modern rules: back-to-back quads and T-Spins earn a Back-to-Back bonus, consecutive clears build a combo, and clearing the whole board gives a perfect-clear bonus. Each mode keeps its own best score in your browser; the daily challenge only remembers today.
+Scoring follows modern rules: back-to-back quads and T-twists (a T piece rotated into a slot before the clear) earn a streak bonus, consecutive clears build a combo, and clearing the whole board gives a perfect-clear bonus. Each mode keeps its own best score in your browser; the daily challenge only remembers today.
 
 ## FEVER
 
-The vertical meter to the right of the board. Line clears, quads, T-Spins and combos all charge it. When it is full, press `E` (or the FEVER button in the middle on mobile): the bottom row is knocked out, scores are doubled for 8 seconds, and the board frame glows gold. FEVER is off in the 40-line sprint to keep times fair.
+The vertical meter to the right of the board. Line clears, quads, T-twists and combos all charge it. When it is full, press `E` (or the FEVER button in the middle on mobile): the bottom row is knocked out, scores are doubled for 8 seconds, and the board frame glows gold. FEVER is off in the 40-line sprint to keep times fair.
 
 ## Special blocks (item frenzy)
 
@@ -46,8 +46,8 @@ When a game ends, the result card offers "Copy result" and "Challenge a friend".
 
 Controls follow current mainstream conventions:
 
-- SRS rotation with full wall-kick tables, including the separate I-piece table
-- 7-bag randomizer: every 7 pieces contain each shape once, so you never wait forever for a long bar
+- Modern rotation with full wall-kick tables, including a separate table for the long bar
+- Shuffled bag of seven: every 7 pieces contain each shape once, so you never wait forever for a long bar
 - 0.5 s lock delay after landing, so you can still slide or rotate; the piece fades to warn you
 - DAS and ARR on held left and right keys for fast repeated movement
 - Hold one piece and preview the next three
@@ -74,7 +74,7 @@ On phones and tablets you play with gestures right on the board: swipe left or r
 
 ## Look and sound
 
-A cleared row flashes with a sweep of light, folds toward the center and bursts into small particles while the blocks above slide down to fill the gap. Hard drops flash and kick up a little dust. Once the stack reaches row 14, the top of the board glows red and the music speeds up about 15% with a heartbeat bass. Finishing a sprint or beating your best score sends confetti up from the bottom. Quads, T-Spins and perfect clears each have their own color and callout, and level-ups get their own banner. If your system has "reduce motion" turned on, these animations switch off and only the essential state changes remain.
+A cleared row flashes with a sweep of light, folds toward the center and bursts into small particles while the blocks above slide down to fill the gap. Hard drops flash and kick up a little dust. Once the stack reaches row 14, the top of the board glows red and the music speeds up about 15% with a heartbeat bass. Finishing a sprint or beating your best score sends confetti up from the bottom. Quads, T-twists and perfect clears each have their own color and callout, and level-ups get their own banner. If your system has "reduce motion" turned on, these animations switch off and only the essential state changes remain.
 
 There are two looks: a midnight-indigo arcade cabinet with faint scanlines on the board, and a white cabinet. The game starts in whichever matches your system's light or dark setting; the button at the top right switches between them, and your choice is remembered. Line clears play a soft swish plus a chime that climbs a pentatonic scale (C, D, E, G, A, high C) as your combo grows; a hard drop is a low kick with a short tick. All sound effects and music are synthesized live with Web Audio, with no audio files. The music is an original 8-bar loop that speeds up with your level and runs faster in sprint mode; music and sound effects toggle separately.
 

@@ -1250,7 +1250,7 @@
           this.chargeFever(12);
           this.sound.play("tspin");
           this.emit("feedback", {
-            title: "T-Spin",
+            title: "T 轉消",
             sub: "",
             tier: "major",
             tone: "tspin",
@@ -1403,7 +1403,7 @@
       let tone = "neutral";
       let tier = "minor";
       if (isTSpin) {
-        title = `T-Spin ${names[count]}`;
+        title = `T 轉${names[count]}`;
         tone = "tspin";
         tier = "major";
       } else if (count === 4) {
@@ -1427,7 +1427,7 @@
 
       const subs = [];
       if (fired.length > 1) subs.push(`${fired.length} 個特殊方塊`);
-      if (b2b) subs.push("Back-to-Back");
+      if (b2b) subs.push("連發加成");
       if (this.combo > 0) subs.push(`${this.combo} 連擊`);
       if (!title && this.combo > 0) {
         title = `${this.combo} 連擊`;
