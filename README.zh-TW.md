@@ -92,7 +92,8 @@ python3 -m http.server 8000
 index.html   頁面結構
 style.css    機台版面、兩套配色與手機版排版
 game.js      遊戲規則、輸入、繪圖、音效與音樂
-assets/      說明文件截圖與分享預覽圖
+assets/      App 圖示、說明文件截圖與分享預覽圖
+manifest.webmanifest  加到主畫面時的名稱與圖示
 robots.txt   搜尋引擎設定
 sitemap.xml  網站地圖
 README.md    英文版說明

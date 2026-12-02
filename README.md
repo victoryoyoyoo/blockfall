@@ -92,7 +92,8 @@ Then open `http://localhost:8000`.
 index.html         page structure
 style.css          cabinet layout, both themes, mobile layout
 game.js            rules, input, rendering, sound and music
-assets/            README screenshots and the share preview image
+assets/            app icons, README screenshots and the share preview image
+manifest.webmanifest  home screen name and icons
 robots.txt         search engine settings
 sitemap.xml        site map
 README.zh-TW.md    Traditional Chinese README
