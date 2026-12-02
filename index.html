@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>落塊 Kuaifall｜方塊消除街機</title>
   <meta name="description" content="打開就能玩的網頁方塊消除街機。經典無盡、40 行競速、道具狂熱、每日挑戰四種模式，FEVER 能量條與會連鎖引爆的特殊方塊，桌機鍵盤與手機觸控都順手。">
-  <meta name="theme-color" content="#060e21">
+  <meta name="theme-color" content="#060e21" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#dde5ef" media="(prefers-color-scheme: light)">
   <link rel="canonical" href="https://victoryoyoyoo.github.io/kuaifall/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="落塊 Kuaifall">
@@ -35,8 +36,8 @@
       document.documentElement.dataset.theme = t;
     })();
   </script>
-  <link rel="stylesheet" href="./style.css?v=9">
-  <script src="./game.js?v=9" defer></script>
+  <link rel="stylesheet" href="./style.css?v=10">
+  <script src="./game.js?v=10" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -157,7 +158,7 @@
               </div>
             </div>
 
-            <div id="fever" class="fever" aria-label="FEVER 能量">
+            <div id="fever" class="fever" role="group" aria-label="FEVER 能量">
               <span class="fever-label">FEVER</span>
               <div class="fever-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="FEVER 能量">
                 <div class="fever-led-bg" aria-hidden="true"></div>

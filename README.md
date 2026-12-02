@@ -16,9 +16,9 @@ Kuaifall (said "kwai-fall") takes its name from 落塊, Chinese for "falling blo
 | Mode | How it plays |
 | --- | --- |
 | Endless | Play until the stack reaches the top. Every 10 lines raises the level and the pieces fall faster. No special blocks, pure skill. |
-| 40-line sprint | After a 3-2-1 countdown the clock starts and stops when you clear 40 lines. No special blocks and no FEVER. A dashed finish line appears for the last 20 lines. |
+| 40-line sprint | After a 3-2-1 countdown the clock starts and stops when you clear 40 lines. No special blocks and no FEVER. A dashed finish line shows up on the board as you near the end. |
 | Item frenzy | Marked special blocks show up at random and can set off chain reactions. |
-| Daily challenge | Today's date decides the piece order, so everyone gets exactly the same pieces that day. Hit "Copy result" when you finish and paste it into your group chat. |
+| Daily challenge | Today's date (on your own device) decides the piece order, so everyone gets exactly the same pieces that day. Hit "Copy result" when you finish and paste it into your group chat. |
 
 Scoring follows modern rules: back-to-back quads and T-Spins earn a Back-to-Back bonus, consecutive clears build a combo, and clearing the whole board gives a perfect-clear bonus. Each mode keeps its own best score in your browser; the daily challenge only remembers today.
 
@@ -70,7 +70,7 @@ Controls follow current mainstream conventions:
 | `B` | Music on/off |
 | `1` to `4` | Switch mode (before a game or while paused) |
 
-On phones and tablets you play with gestures right on the board: swipe left or right to move, tap to rotate, flick down to hard drop, drag down slowly to soft drop, and flick up to hold. A row of keys below offers FEVER, Hold and Drop. Prefer buttons? Tap "手勢" (gestures) to switch to classic on-screen buttons; your choice is remembered. The "Mode" button at the top opens the mode menu at any time and pauses a running game first. The game also pauses itself when you switch tabs.
+On phones and tablets you play with gestures right on the board: swipe left or right to move, tap to rotate, flick down to hard drop, drag down slowly to soft drop, and flick up to hold. A row of keys below offers FEVER, Hold and Drop. Prefer buttons? Tap "改用按鈕" (use buttons) to switch to classic on-screen buttons, and "改用手勢" to switch back; your choice is remembered. The "Mode" button at the top opens the mode menu at any time and pauses a running game first. The game also pauses itself when you switch tabs.
 
 ## Look and sound
 
@@ -80,7 +80,7 @@ There are two looks: a midnight-indigo arcade cabinet with faint scanlines on th
 
 ## Run it locally
 
-Just three files, no packages and no build step. The heading and number fonts load from Google Fonts; without a connection the game falls back to system fonts and still plays. Double-click `index.html`, or start a static server:
+Three code files, no packages and no build step. The heading and number fonts load from Google Fonts; without a connection the game falls back to system fonts and still plays. Double-click `index.html`, or start a static server:
 
 ```bash
 python3 -m http.server 8000

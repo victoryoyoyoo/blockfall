@@ -785,6 +785,10 @@
           while (!this.isValid(this.current.matrix, this.current.x, this.current.y) && this.current.y > 0) {
             this.current.y -= 1;
           }
+          if (!this.isValid(this.current.matrix, this.current.x, this.current.y)) {
+            this.endGame();
+            return true;
+          }
           this.updateGroundedState();
         }
       }
@@ -903,7 +907,14 @@
       }
     }
 
+    readyToStart() {
+      if (this.status === "idle") return true;
+      if (this.status !== "gameover" && this.status !== "finished") return false;
+      return performance.now() - (this.endedAt || 0) >= 1200;
+    }
+
     endGame() {
+      this.endedAt = performance.now();
       this.current = null;
       this.feverMs = 0;
       this.feverQueued = false;
@@ -915,6 +926,7 @@
     }
 
     finishSprint() {
+      this.endedAt = performance.now();
       this.current = null;
       this.status = "finished";
       if (this.bestSprintMs === null || this.elapsedMs < this.bestSprintMs) {
@@ -1457,7 +1469,7 @@
     addScore(points) {
       this.score += points;
       if (this.mode === "sprint") return;
-      if (this.score > this.bestScore) {
+      if (this.score > this.bestScore && !this.challenge) {
         this.bestScore = this.score;
         this.saveBest();
       }
@@ -2401,6 +2413,7 @@
         if (this.game.status !== "playing") return;
         if (e.target.closest(".board-overlay")) return;
         e.preventDefault();
+        if (this.gesture && this.gesture.id !== e.pointerId) return;
         try {
           surface.setPointerCapture(e.pointerId);
         } catch (_err) {
@@ -2476,8 +2489,8 @@
 
       window.addEventListener("keydown", (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const onButton = e.target && e.target.closest && e.target.closest("button");
-        if (onButton && this.game.status !== "playing" && (e.code === "Space" || e.code === "Enter")) return;
+        const onButton = e.target && e.target.closest && e.target.closest("button, a");
+        if (onButton && (e.code === "Space" || e.code === "Enter") && (this.game.status !== "playing" || onButton.closest(".touch-controls"))) return;
         if (gameKeys.has(e.code)) {
           e.preventDefault();
         }
@@ -2509,7 +2522,7 @@
         }
 
         if (status === "idle" || status === "gameover" || status === "finished") {
-          if (e.code === "Space" || e.code === "Enter") {
+          if ((e.code === "Space" || e.code === "Enter") && this.game.readyToStart()) {
             this.game.start();
           }
           return;
@@ -2611,7 +2624,7 @@
         return;
       }
       if (status === "idle" || status === "gameover" || status === "finished") {
-        this.game.start();
+        if (this.game.readyToStart()) this.game.start();
         return;
       }
       if (status !== "playing") return;
@@ -2670,6 +2683,10 @@
               }, 50);
             }, 170);
           }
+        });
+
+        btn.addEventListener("click", (e) => {
+          if (e.detail === 0) this.triggerTouchAction(action);
         });
 
         btn.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -2837,8 +2854,9 @@
       }
       invalidateThemePalette();
       dom.btnTheme.textContent = theme === "dark" ? "淺色" : "深色";
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute("content", theme === "dark" ? "#060e21" : "#dde5ef");
+      document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+        meta.setAttribute("content", theme === "dark" ? "#060e21" : "#dde5ef");
+      });
     }
 
     function restartAnimation(el, className) {
@@ -3090,6 +3108,15 @@
       syncChallenge(status);
     }
 
+    function focusRestartLater(ms) {
+      const endedAt = game.endedAt;
+      setTimeout(() => {
+        if (game.endedAt !== endedAt || (game.status !== "gameover" && game.status !== "finished")) return;
+        const active = document.activeElement;
+        if (!active || active === document.body) dom.btnStart.focus({ preventScroll: true });
+      }, Math.max(ms, 1250));
+    }
+
     function challengeResult() {
       if (game.status === "finished") return Math.round(game.elapsedMs);
       if (game.status === "gameover" && game.isScoreMode()) return game.score;
@@ -3144,7 +3171,8 @@
     const PARAM_MODE = { e: "endless", s: "sprint", i: "items" };
 
     function pageUrl() {
-      return `${location.origin}${location.pathname}`;
+      if (location.origin && location.origin !== "null") return `${location.origin}${location.pathname}`;
+      return location.href.split(/[?#]/)[0];
     }
 
     function buildChallengeUrl() {
@@ -3214,7 +3242,7 @@
       const r = params.get("r");
       const plain = params.get("mode");
       if (!c && MODES.includes(plain)) return { mode: plain, challenge: null };
-      if (!c || !/^[0-9a-z]{1,7}$/.test(c) || !PARAM_MODE[m]) return null;
+      if (!c || !/^[0-9a-z]{1,7}$/.test(c) || !Object.prototype.hasOwnProperty.call(PARAM_MODE, m)) return null;
       const seed = parseInt(c, 36);
       if (!(seed >= 0 && seed <= 0xffffffff)) return null;
       let target = null;
@@ -3272,7 +3300,7 @@
       if (status === "paused") return setStatus("暫停中", "");
       if (status === "gameover" || status === "finished") return setStatus(status === "finished" ? "完成！" : "這局結束了", "");
       if (game.feverMs > 0) {
-        return setStatus(`FEVER 中：得分 2 倍，剩 ${(game.feverMs / 1000).toFixed(1)} 秒`, "fever");
+        return setStatus("FEVER 中：得分 2 倍", "fever");
       }
       const rune = currentRune();
       if (rune) return setStatus(`這顆帶${RUNES[rune].name}：${RUNES[rune].hint}`, "rune");
@@ -3387,6 +3415,7 @@
       gameOver: () => {
         const record = game.isScoreMode() && game.isNewRecord;
         holdOverlay(record ? 1100 : 750);
+        focusRestartLater(record ? 1100 : 750);
         if (record) renderer.fx.celebrate();
       },
       clearStart: (info) => {
@@ -3400,6 +3429,7 @@
       },
       finish: () => {
         holdOverlay(1100);
+        focusRestartLater(1100);
         renderer.fx.celebrate();
         dom.boardWrap.style.setProperty("--pulse-color", TONE_COLORS.perfect);
         restartAnimation(dom.boardWrap, "pulse-major");
@@ -3482,7 +3512,7 @@
       e.currentTarget.blur();
       if (game.status === "paused") {
         game.togglePause();
-      } else {
+      } else if (game.status === "idle" || game.readyToStart()) {
         game.start();
       }
     });
