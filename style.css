@@ -1614,7 +1614,7 @@ kbd {
   }
 
   .touch-pad {
-    --size: clamp(38px, calc((100vw - 126px) / 5), 54px);
+    --size: clamp(44px, calc((100vw - 126px) / 5), 54px);
     display: grid;
     gap: 10px;
   }
@@ -1916,12 +1916,11 @@ kbd {
 
 @media (max-width: 767px) {
   .app-shell {
-    padding: 6px 10px max(8px, env(safe-area-inset-bottom));
-    gap: 5px;
+    padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+    gap: 8px;
   }
 
-  /* 1. Compact top bar with unified 6px arcade geometry */
-  .top-bar {
+    .top-bar {
     gap: 6px;
     min-height: 28px;
   }
@@ -1957,7 +1956,7 @@ kbd {
   .ctl-btn::before {
     content: "";
     position: absolute;
-    inset: -4px 0;
+    inset: -8px 0;
   }
 
   .ctl-dot {
@@ -1971,8 +1970,7 @@ kbd {
     width: 9px;
   }
 
-  /* 2. Tighter, proportionally balanced mobile HUD strip */
-  .mobile-hud {
+    .mobile-hud {
     grid-template-columns: 1.35fr 0.9fr 0.85fr 0.9fr;
     border: 1px solid var(--line);
     border-radius: 6px;
@@ -2008,48 +2006,81 @@ kbd {
     font-size: 0.9rem;
   }
 
-  /* 3. Reclaim invisible cabinet padding & keep board centered */
-  .cabinet {
-    padding: 2px 0;
-    margin-block: auto;
+    .cabinet {
+    width: 100%;
+    padding: 0;
+    margin-block: 0;
     isolation: auto;
   }
 
   .board-stage {
     position: relative;
     z-index: 20;
-    gap: 4px;
+    gap: 0;
+    align-items: center;
   }
 
-  /* 4. Crisp arcade ticker bar instead of oversized oval pill */
-  .board-status,
+    .board-status,
   .controls-gesture .board-status {
-    height: 26px;
-    min-height: 26px;
-    padding: 0 8px;
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    right: 25px;
+    z-index: 3;
+    width: auto;
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    border-width: 0;
     border-radius: 6px;
     font-size: 0.64rem;
-    line-height: 1.2;
+    line-height: 1.25;
     letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .board-status[data-tone="rune"],
+  .board-status[data-tone="fever"],
+  .board-status[data-tone="danger"],
+  .controls-gesture .board-status[data-tone="rune"],
+  .controls-gesture .board-status[data-tone="fever"],
+  .controls-gesture .board-status[data-tone="danger"] {
+    height: auto;
+    min-height: 24px;
+    padding: 3px 10px;
+    border-width: 1px;
+    opacity: 1;
+    background: var(--panel);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  }
+
+  :root[data-theme="light"] .board-status[data-tone="rune"],
+  :root[data-theme="light"] .board-status[data-tone="fever"],
+  :root[data-theme="light"] .board-status[data-tone="danger"] {
+    box-shadow: 0 3px 10px rgba(20, 33, 61, 0.14);
   }
 
   .board-row {
-    gap: 6px;
+    gap: 5px;
   }
 
   .board-wrap {
-    --frame: 5px;
+    --frame: 4px;
     border-radius: 7px;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 0 16px var(--board-glow);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
   }
 
   :root[data-theme="light"] .board-wrap:not(.is-fever) {
     border: 1.5px solid var(--board-border);
-    box-shadow: 0 8px 20px rgba(20, 33, 61, 0.12);
+    box-shadow: 0 6px 16px rgba(20, 33, 61, 0.12);
   }
 
   .fever {
-    width: 12px;
+    width: 10px;
   }
 
   .fever-track {
@@ -2058,105 +2089,180 @@ kbd {
     border-radius: 4px;
   }
 
-  /* 5. Right HOLD / NEXT rail: refined labels, uniform widths, flush board alignment */
-  .controls-gesture .game-layout {
-    gap: 8px 8px;
-  }
-
-  .controls-gesture .hold-card {
-    margin-top: 30px;
+    .controls-gesture .game-layout {
+    width: 100%;
+    grid-template-columns: auto 72px;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 3fr);
+    grid-template-areas:
+      "board hold"
+      "board next";
+    justify-content: center;
+    align-items: stretch;
+    gap: 8px 7px;
   }
 
   .controls-gesture .hold-card,
   .controls-gesture .next-card {
-    width: 62px;
-    gap: 4px;
+    width: 72px;
+    min-height: 0;
+    margin-top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+
+  :root[data-theme="light"] .controls-gesture .hold-card,
+  :root[data-theme="light"] .controls-gesture .next-card {
+    box-shadow: 0 1px 3px rgba(20, 33, 61, 0.06);
   }
 
   .controls-gesture .hold-card .slot-label,
   .controls-gesture .next-card .slot-label {
+    display: block;
     width: 100%;
+    padding: 4px 2px 3px;
+    background: var(--panel-head);
+    border-bottom: 1px solid var(--line);
     font-family: var(--mono);
-    font-size: 0.6rem;
-    font-weight: 700;
+    font-size: 0.58rem;
+    font-weight: 800;
     letter-spacing: 0.12em;
     line-height: 1.1;
     text-align: center;
-    color: var(--muted);
+    color: var(--panel-head-ink);
   }
 
   .controls-gesture .hold-card .slot-box {
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
-    min-height: 44px;
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .controls-gesture .next-list {
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
-    padding: 0;
+    padding: 5px 4px;
     gap: 5px;
+    align-items: stretch;
   }
 
   .controls-gesture .next-slot {
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
-    padding: 4px 3px;
+    padding: 6px 2px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--ctl-bg) 55%, var(--panel));
+  }
+
+  :root[data-theme="light"] .controls-gesture .next-slot {
+    background: var(--panel);
   }
 
   .controls-gesture .next-slot:not(.next-first) {
-    opacity: 0.88;
+    opacity: 0.9;
   }
 
   .controls-gesture .next-first {
-    padding: 5px 4px;
+    flex: 1.25 1 0;
+    padding: 6px 2px;
     border: 1.5px solid var(--board-border);
     background: var(--slot-hi-bg);
-    box-shadow: 0 0 10px var(--board-glow);
+    box-shadow: none;
   }
 
   :root[data-theme="light"] .controls-gesture .next-first {
     border-color: var(--board-border);
     background: var(--slot-hi-bg);
-    box-shadow: 0 2px 6px var(--board-glow);
+  }
+
+  .controls-gesture .next-index {
+    display: block;
+    top: 2px;
+    left: 4px;
+    font-size: 0.54rem;
+    line-height: 1;
+    opacity: 0.78;
   }
 
   .controls-gesture #hold-canvas,
   .controls-gesture #next-canvas-1 {
-    width: 50px;
-    height: 34px;
+    width: 56px;
+    height: 39px;
+    max-width: 100%;
   }
 
   .controls-gesture #next-canvas-2,
   .controls-gesture #next-canvas-3 {
-    width: 42px;
-    height: 27px;
+    width: 48px;
+    height: 31px;
+    max-width: 100%;
   }
 
-  /* 6. Unified 4-key arcade dock in gesture mode (all >= 44x44px) */
-  .touch-controls {
-    margin-top: 0;
+    .touch-controls {
+    margin-top: auto;
+    width: 100%;
   }
 
   .touch-fever,
   .touch-style {
+    position: relative;
     border-radius: 6px;
     background: var(--ctl-bg);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .touch-fever::before,
+  .touch-style::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  .touch-style {
+    min-width: 44px;
+    min-height: 36px;
+    padding: 4px 6px;
+    font-size: 0.7rem;
+    line-height: 1;
+  }
+
+  .touch-fever {
+    min-width: 44px;
+    min-height: 36px;
+    padding: 4px 6px;
+    line-height: 1;
   }
 
   .controls-gesture .touch-controls {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1.35fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.5fr);
     align-items: stretch;
-    gap: 8px;
+    gap: 7px;
     width: 100%;
   }
 
   .controls-gesture .touch-mid,
   .controls-gesture .touch-act {
     display: contents;
+  }
+
+  .controls-gesture .touch-fever::before,
+  .controls-gesture .touch-style::before {
+    content: none;
   }
 
   .controls-gesture .touch-fever,
@@ -2170,7 +2276,7 @@ kbd {
     min-width: 44px;
     height: 46px;
     min-height: 44px;
-    padding: 0 8px;
+    padding: 0 6px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2182,17 +2288,17 @@ kbd {
 
   .controls-gesture .touch-fever {
     background: var(--ctl-bg);
-    border: 1px solid var(--line);
+    border: 1.5px solid var(--line);
     color: var(--muted);
     font-family: var(--mono);
     font-size: 0.74rem;
     font-weight: 800;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
     box-shadow: 0 2px 0 color-mix(in srgb, var(--line) 55%, transparent);
   }
 
   .controls-gesture .touch-fever:disabled {
-    opacity: 0.6;
+    opacity: 0.68;
     box-shadow: none;
   }
 
@@ -2211,10 +2317,11 @@ kbd {
 
   .controls-gesture .touch-style {
     background: var(--ctl-bg);
-    border: 1px solid var(--line);
+    border: 1.5px solid var(--line);
     color: var(--ink);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
+    letter-spacing: 0;
     box-shadow: 0 2px 0 color-mix(in srgb, var(--line) 55%, transparent);
   }
 
@@ -2228,7 +2335,7 @@ kbd {
     background: var(--ctl-bg);
     border: 1.5px solid var(--line-strong);
     color: var(--ink);
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     box-shadow: 0 2px 0 color-mix(in srgb, var(--line-strong) 45%, transparent);
@@ -2241,42 +2348,30 @@ kbd {
   }
 
   .controls-gesture .touch-drop {
-    background: linear-gradient(180deg, var(--accent-hover) 0%, var(--accent) 100%);
-    border: 1px solid var(--accent-hover);
+    background: var(--accent);
+    border: 1.5px solid var(--accent-hover);
     color: #ffffff;
-    font-size: 0.96rem;
+    font-size: 0.94rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 55%, #000000);
   }
 
-  :root[data-theme="light"] .controls-gesture .touch-drop {
-    background: linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 100%);
-    border-color: var(--accent-hover);
-  }
-
   .controls-gesture .touch-drop:active {
     transform: translateY(1px);
-    background: var(--accent);
+    background: var(--accent-hover);
     box-shadow: none;
   }
 
-  :root[data-theme="light"] .controls-gesture .touch-drop:active {
-    background: var(--accent-hover);
-  }
-
-  .site-footer {
-    font-size: 0.64rem;
-    opacity: 0.75;
-    padding-top: 2px;
+    .site-footer {
+    display: none;
   }
 }
 
-/* Short viewports: iPhone SE (375x553) & 320x568 */
 @media (max-width: 767px) and (max-height: 620px) {
   .app-shell {
     padding: 4px 8px max(6px, env(safe-area-inset-bottom));
-    gap: 4px;
+    gap: 5px;
   }
 
   .top-bar {
@@ -2301,29 +2396,29 @@ kbd {
     font-size: 0.82rem;
   }
 
-  .cabinet {
-    padding: 0;
+  .controls-gesture .game-layout {
+    gap: 6px 7px;
   }
 
-  .board-status,
-  .controls-gesture .board-status {
-    height: 24px;
-    min-height: 24px;
-    font-size: 0.6rem;
-  }
-
-  .board-wrap {
-    --frame: 4px;
-  }
-
-  /* Keep HOLD / NEXT labels visible in side column without costing board height */
   .controls-gesture .hold-card .slot-label,
   .controls-gesture .next-card .slot-label {
     display: block;
+    padding: 3px 2px 2px;
+    font-size: 0.56rem;
   }
 
-  .controls-gesture .hold-card {
-    margin-top: 28px;
+  .controls-gesture .hold-card .slot-box {
+    padding: 4px 3px;
+  }
+
+  .controls-gesture .next-list {
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .controls-gesture .next-slot,
+  .controls-gesture .next-first {
+    padding: 4px 2px;
   }
 
   .controls-gesture .touch-fever,
@@ -2334,10 +2429,9 @@ kbd {
   }
 }
 
-/* Narrow viewports: 320x568 */
 @media (max-width: 767px) and (max-width: 359px) {
   .app-shell {
-    padding-inline: 8px;
+    padding-inline: 6px;
   }
 
   .top-bar {
@@ -2354,35 +2448,30 @@ kbd {
     font-size: 0.65rem;
   }
 
-  .board-status,
-  .controls-gesture .board-status {
-    padding: 0 6px;
-    font-size: 0.58rem;
-  }
-
-  .board-row {
-    gap: 5px;
-  }
-
   .controls-gesture .game-layout {
-    gap: 6px;
+    grid-template-columns: auto 64px;
+    column-gap: 6px;
   }
 
   .controls-gesture .hold-card,
   .controls-gesture .next-card {
-    width: 56px;
+    width: 64px;
+  }
+
+  .controls-gesture .next-list {
+    padding: 4px 3px;
   }
 
   .controls-gesture #hold-canvas,
   .controls-gesture #next-canvas-1 {
-    width: 46px;
-    height: 31px;
+    width: 50px;
+    height: 35px;
   }
 
   .controls-gesture #next-canvas-2,
   .controls-gesture #next-canvas-3 {
-    width: 38px;
-    height: 25px;
+    width: 42px;
+    height: 27px;
   }
 
   .controls-gesture .touch-controls {
@@ -2394,6 +2483,39 @@ kbd {
   .controls-gesture .touch-hold,
   .controls-gesture .touch-drop {
     padding: 0 4px;
+  }
+
+  .controls-gesture .touch-fever {
+    font-size: 0.7rem;
+  }
+
+  .controls-gesture .touch-style {
+    font-size: 0.72rem;
+  }
+
+  .controls-gesture .touch-hold {
+    font-size: 0.8rem;
+  }
+
+  .controls-gesture .touch-drop {
+    font-size: 0.88rem;
+  }
+}
+
+@media (max-width: 767px) and (max-aspect-ratio: 1/2) {
+  .app-shell {
+    gap: 10px;
+  }
+
+  .mobile-stat {
+    padding: 5px 4px;
+  }
+
+  .controls-gesture .touch-fever,
+  .controls-gesture .touch-style,
+  .controls-gesture .touch-hold,
+  .controls-gesture .touch-drop {
+    height: 50px;
   }
 }
 
@@ -2410,5 +2532,162 @@ kbd {
   .controls-gesture .touch-hold:active,
   .controls-gesture .touch-drop:active {
     transform: none;
+  }
+}
+
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: var(--bg);
+  }
+
+  .rotate-card {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+
+  .rotate-phone {
+    width: 30px;
+    height: 50px;
+    margin-bottom: 10px;
+    border: 2px solid var(--line-strong);
+    border-radius: 6px;
+    box-shadow: inset 0 -6px 0 -4px var(--line-strong);
+  }
+
+  .rotate-title {
+    margin: 0;
+    color: var(--ink);
+    font-size: 1.05rem;
+    font-weight: 800;
+  }
+
+  .rotate-sub {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+
+  html,
+  body {
+    overflow: hidden;
+  }
+}
+
+@media (min-width: 768px) {
+  .board-row::before {
+    content: "";
+    flex: none;
+    width: 34px;
+  }
+
+  .board-status {
+    margin-left: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root:not(.controls-gesture) .touch-mid .touch-fever,
+  :root:not(.controls-gesture) .touch-mid .touch-style {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  html:root .board-status.board-status[data-tone] {
+    transition: opacity 220ms var(--ease-out);
+  }
+
+  html:root .board-status.board-status[data-tone]:not(.pop) {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 768px) {
+    .cabinet-bezel .bezel-outer {
+    filter: drop-shadow(0 0 6px var(--board-glow));
+  }
+
+  :root[data-theme="light"] .cabinet-bezel .bezel-outer {
+    filter: none;
+  }
+
+  .cabinet-marquee {
+    position: relative;
+    z-index: 1;
+    height: 36px;
+    margin-bottom: 6px;
+    gap: clamp(6px, 0.8vw, 10px);
+    transform: translateY(calc(18.94px * var(--layout-zoom, 1) - 32.1px));
+  }
+
+  .marquee-title {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding-inline-start: clamp(10px, 1.3vw, 16px);
+    padding-inline-end: calc(clamp(10px, 1.3vw, 16px) - 0.14em);
+    font-size: clamp(1.5rem, 3.1vw, 2rem);
+    line-height: 1;
+  }
+
+    .marquee-title::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 8.5px;
+    height: 28px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent 0,
+      #0c1a36 3px 11.5px,
+      #091227 12.5px 25px,
+      transparent 28px
+    );
+  }
+
+  :root[data-theme="light"] .marquee-title::before {
+    background: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--bg) 3px 11.5px,
+      color-mix(in srgb, var(--cabinet) 96%, var(--bg)) 12.5px 25px,
+      transparent 28px
+    );
+  }
+
+  .marquee-title .brand-accent {
+    text-shadow: 0 0 8px color-mix(in srgb, var(--lit) 24%, transparent);
+  }
+
+  :root[data-theme="light"] .marquee-title .brand-accent {
+    text-shadow: none;
+  }
+
+  .wing-tag {
+    z-index: 1;
+    flex: 0 0 auto;
+    width: clamp(86px, 10.2vw, 104px);
+    min-width: 0;
+    height: 26px;
+    padding: 0 clamp(10px, 1.25vw, 14px);
+    font-size: clamp(0.66rem, 0.9vw, 0.74rem);
+    line-height: 1;
   }
 }

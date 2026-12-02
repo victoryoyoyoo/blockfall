@@ -2816,7 +2816,7 @@
       document.documentElement.classList.toggle("controls-gesture", useGestures);
       const btn = document.getElementById("touch-style");
       if (btn) {
-        btn.textContent = useGestures ? "手勢" : "按鈕";
+        btn.textContent = useGestures ? "改用按鈕" : "改用手勢";
         btn.setAttribute("aria-pressed", useGestures ? "true" : "false");
         btn.title = useGestures ? "目前是手勢操作，點一下改成按鈕" : "目前是按鈕操作，點一下改成手勢";
       }
@@ -3232,11 +3232,24 @@
     }
 
     let lastStatusKey = "";
+    let lastStatusTone = "";
+    let statusPopTimer = null;
+
+    function popStatus() {
+      dom.status.classList.add("pop");
+      if (statusPopTimer) clearTimeout(statusPopTimer);
+      statusPopTimer = setTimeout(() => {
+        dom.status.classList.remove("pop");
+        statusPopTimer = null;
+      }, 2600);
+    }
 
     function setStatus(text, tone) {
       const key = `${tone}|${text}`;
       if (key === lastStatusKey) return;
       lastStatusKey = key;
+      if (tone && (tone !== lastStatusTone || tone === "rune")) popStatus();
+      lastStatusTone = tone || "";
       dom.statusText.textContent = text;
       if (tone) dom.status.dataset.tone = tone;
       else delete dom.status.dataset.tone;
@@ -3614,6 +3627,11 @@
       });
     }
     window.addEventListener("resize", queueFit);
+    const landscapeQuery = window.matchMedia("(orientation: landscape) and (max-height: 500px) and (pointer: coarse)");
+    const pauseForRotation = () => {
+      if (landscapeQuery.matches && game.status === "playing") game.togglePause();
+    };
+    if (landscapeQuery.addEventListener) landscapeQuery.addEventListener("change", pauseForRotation);
     const styleBtn = document.getElementById("touch-style");
     if (styleBtn) {
       styleBtn.addEventListener("click", (e) => {
