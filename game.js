@@ -27,7 +27,8 @@
     itemsBest: "blockfall_items_best_v1",
     dailyBest: "blockfall_daily_best_v1",
     music: "blockfall_music_v1",
-    theme: "blockfall_theme_v4"
+    theme: "blockfall_theme_v4",
+    controls: "blockfall_controls_v1"
   };
 
   const PIECE_TYPES = ["I", "O", "T", "S", "Z", "J", "L"];
@@ -695,7 +696,7 @@
     }
   }
 
-  class BlockfallGame {
+  class KuaifallGame {
     constructor(sound, hooks) {
       this.sound = sound;
       this.hooks = hooks;
@@ -2031,7 +2032,7 @@
 
     drawPreviewPiece(ctx, type, centerX, centerY, cellSize, dimmed, align, edge, rune) {
       if (!type) return;
-      const matrix = rune ? BlockfallGame.prototype.createPiece.call(null, type, rune).matrix : SHAPES[type];
+      const matrix = rune ? KuaifallGame.prototype.createPiece.call(null, type, rune).matrix : SHAPES[type];
       let minR = matrix.length;
       let maxR = -1;
       let minC = matrix[0].length;
@@ -2353,8 +2354,109 @@
       this.touchRepeatTimer = null;
       this.touchRepeatDelay = null;
 
+      this.gesture = null;
+
       this.bindKeyboard();
       this.bindTouch();
+      this.bindGestures();
+    }
+
+    gesturesOn() {
+      return document.documentElement.classList.contains("controls-gesture");
+    }
+
+    bindGestures() {
+      const surface = document.querySelector(".board-wrap");
+      const canvas = document.getElementById("board-canvas");
+      if (!surface || !canvas) return;
+
+      const end = (e, cancelled) => {
+        const g = this.gesture;
+        if (!g || g.id !== e.pointerId) return;
+        this.gesture = null;
+        if (cancelled || this.game.status !== "playing") return;
+        const now = performance.now();
+        const dt = Math.max(1, now - g.t0);
+        const dx = e.clientX - g.sx;
+        const dy = e.clientY - g.sy;
+        const cell = g.cell;
+        g.samples.push({ t: now, y: e.clientY });
+        const recent = g.samples.filter((pt) => now - pt.t <= 120);
+        const first = recent.length > 1 ? recent[0] : g.samples[Math.max(0, g.samples.length - 2)];
+        const vy = (e.clientY - first.y) / Math.max(16, now - first.t);
+        if (!g.moved && !g.soft && Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 320) {
+          this.game.rotate(1);
+          return;
+        }
+        if (Math.abs(dx) < cell * 1.5 && dy > cell * 2 && vy > 0.45) {
+          this.game.hardDrop();
+          if (navigator.vibrate) {
+            try {
+              navigator.vibrate(8);
+            } catch (_err) {
+              return;
+            }
+          }
+          return;
+        }
+        if (!g.moved && Math.abs(dx) < cell * 1.5 && dy < -cell * 2 && vy < -0.35) {
+          this.game.hold();
+        }
+      };
+
+      surface.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" || !this.gesturesOn()) return;
+        if (this.game.status !== "playing") return;
+        if (e.target.closest(".board-overlay")) return;
+        e.preventDefault();
+        try {
+          surface.setPointerCapture(e.pointerId);
+        } catch (_err) {
+          /* capture is optional */
+        }
+        const cell = canvas.getBoundingClientRect().width / CONFIG.COLS || 20;
+        this.gesture = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ax: e.clientX, ay: e.clientY, t0: performance.now(), cell, moved: false, soft: false, axis: null, samples: [{ t: performance.now(), y: e.clientY }] };
+      });
+
+      surface.addEventListener("pointermove", (e) => {
+        const g = this.gesture;
+        if (!g || g.id !== e.pointerId || this.game.status !== "playing") return;
+        e.preventDefault();
+        g.samples.push({ t: performance.now(), y: e.clientY });
+        if (g.samples.length > 12) g.samples.shift();
+        const totalX = Math.abs(e.clientX - g.sx);
+        const totalY = e.clientY - g.sy;
+        if (!g.axis && (totalX > 10 || Math.abs(totalY) > 10)) {
+          g.axis = totalX >= Math.abs(totalY) ? "x" : "y";
+        }
+        if (g.axis === "x") {
+          while (e.clientX - g.ax >= g.cell) {
+            g.ax += g.cell;
+            g.moved = true;
+            if (!this.game.move(1)) break;
+          }
+          while (g.ax - e.clientX >= g.cell) {
+            g.ax -= g.cell;
+            g.moved = true;
+            if (!this.game.move(-1)) break;
+          }
+        } else if (g.axis === "y" && totalY > 0) {
+          const dt = performance.now() - g.t0;
+          if (dt > 140) {
+            while (e.clientY - g.ay >= g.cell) {
+              g.ay += g.cell;
+              g.soft = true;
+              if (!this.game.softDrop()) break;
+            }
+          }
+        }
+      });
+
+      surface.addEventListener("pointerup", (e) => end(e, false));
+      surface.addEventListener("pointercancel", (e) => end(e, true));
+      surface.addEventListener("contextmenu", (e) => {
+        if (this.gesturesOn()) e.preventDefault();
+      });
     }
 
     bindKeyboard() {
@@ -2706,6 +2808,21 @@
 
     const modeButtons = Array.from(dom.modeSwitch.querySelectorAll("[data-mode]"));
     const compactQuery = window.matchMedia("(max-width: 767px)");
+    const storedControls = safeStorageGet(STORAGE.controls, "");
+    let gestureControls = storedControls ? storedControls === "gesture" : true;
+
+    function applyControls(useGestures, persist) {
+      gestureControls = useGestures;
+      document.documentElement.classList.toggle("controls-gesture", useGestures);
+      const btn = document.getElementById("touch-style");
+      if (btn) {
+        btn.textContent = useGestures ? "手勢" : "按鈕";
+        btn.setAttribute("aria-pressed", useGestures ? "true" : "false");
+        btn.title = useGestures ? "目前是手勢操作，點一下改成按鈕" : "目前是按鈕操作，點一下改成手勢";
+      }
+      if (persist) safeStorageSet(STORAGE.controls, useGestures ? "gesture" : "buttons");
+    }
+    applyControls(gestureControls, false);
     const touchQuery = window.matchMedia("(pointer: coarse)");
 
     const sound = new SoundEngine();
@@ -3080,7 +3197,7 @@
         : `我在落塊${MODE_COPY[game.mode].name}拿了 ${formatNumber(result)} 分，用同一組方塊來挑戰我：`;
       if (navigator.share && touchQuery.matches) {
         try {
-          await navigator.share({ title: "落塊 Blockfall", text, url });
+          await navigator.share({ title: "落塊 Kuaifall", text, url });
           return;
         } catch (err) {
           if (err && err.name === "AbortError") return;
@@ -3243,7 +3360,7 @@
       }
     }
 
-    game = new BlockfallGame(sound, {
+    game = new KuaifallGame(sound, {
       ui: syncUI,
       feedback: onFeedback,
       hardDrop: (info) => {
@@ -3446,9 +3563,12 @@
       const shellPad = parseFloat(getComputedStyle(dom.shell).paddingLeft) * 2;
       const layoutStyle = getComputedStyle(dom.layout);
       let sideW = 0;
-      if (layoutStyle.gridTemplateAreas.includes("hold board next")) {
-        const colGap = parseFloat(layoutStyle.columnGap) || 0;
+      const areas = layoutStyle.gridTemplateAreas;
+      const colGap = parseFloat(layoutStyle.columnGap) || 0;
+      if (areas.includes("hold board next")) {
         sideW = document.querySelector(".hold-card").offsetWidth + document.querySelector(".next-card").offsetWidth + colGap * 2;
+      } else if (areas.includes("board hold")) {
+        sideW = Math.max(document.querySelector(".hold-card").offsetWidth, document.querySelector(".next-card").offsetWidth) + colGap;
       }
       const byWidth = window.innerWidth - shellPad - cabinetPad - sideW - feverW - frameW - 2;
       const width = Math.max(120, Math.floor(Math.min(300, byHeight, byWidth)));
@@ -3494,6 +3614,14 @@
       });
     }
     window.addEventListener("resize", queueFit);
+    const styleBtn = document.getElementById("touch-style");
+    if (styleBtn) {
+      styleBtn.addEventListener("click", (e) => {
+        applyControls(!gestureControls, true);
+        e.currentTarget.blur();
+        queueFit();
+      });
+    }
     if (compactQuery.addEventListener) compactQuery.addEventListener("change", queueFit);
 
     applyTheme(currentTheme, false);
@@ -3523,6 +3651,6 @@
     }
     requestAnimationFrame(loop);
 
-    window.Blockfall = { game, renderer, sound, music, input, CONFIG };
+    window.Kuaifall = { game, renderer, sound, music, input, CONFIG };
   });
 })();

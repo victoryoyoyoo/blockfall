@@ -1,14 +1,14 @@
-# Blockfall (落塊)
+# Kuaifall (落塊)
 
 **English** | [繁體中文](README.zh-TW.md)
 
-A falling-block puzzle arcade you play right in the browser. No install, no sign-up, works on phones and desktops.
+Kuaifall (said "kwai-fall") takes its name from 落塊, Chinese for "falling blocks". It is a falling-block puzzle arcade you play right in the browser. No install, no sign-up, works on phones and desktops.
 
-**[Play now](https://victoryoyoyoo.github.io/blockfall/)**
+**[Play now](https://victoryoyoyoo.github.io/kuaifall/)**
 
 <p>
   <img src="assets/screenshot.png" alt="Desktop view: hold and score on the left, upcoming pieces on the right, FEVER meter beside the board" width="640">
-  <img src="assets/mobile.png" alt="Mobile view with split touch controls at the bottom" width="180">
+  <img src="assets/mobile.png" alt="Mobile view: the board fills most of the screen with a row of keys below" width="180">
 </p>
 
 ## Four modes
@@ -70,7 +70,7 @@ Controls follow current mainstream conventions:
 | `B` | Music on/off |
 | `1` to `4` | Switch mode (before a game or while paused) |
 
-On phones and tablets, touch buttons appear at the bottom: movement and soft drop on the lower left, rotate, hold and hard drop on the lower right, FEVER in the middle, one thumb per side. Left, right and down repeat when held. The "Mode" button at the top opens the mode menu at any time and pauses a running game first. The game also pauses itself when you switch tabs.
+On phones and tablets you play with gestures right on the board: swipe left or right to move, tap to rotate, flick down to hard drop, drag down slowly to soft drop, and flick up to hold. A row of keys below offers FEVER, Hold and Drop. Prefer buttons? Tap "手勢" (gestures) to switch to classic on-screen buttons; your choice is remembered. The "Mode" button at the top opens the mode menu at any time and pauses a running game first. The game also pauses itself when you switch tabs.
 
 ## Look and sound
 

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://victoryoyoyoo.github.io/blockfall/sitemap.xml
+Sitemap: https://victoryoyoyoo.github.io/kuaifall/sitemap.xml
