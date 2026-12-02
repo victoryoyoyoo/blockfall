@@ -3070,7 +3070,7 @@
         dom.btnStart.textContent = "開始遊戲";
       } else if (status === "paused") {
         dom.overlayTitle.textContent = "暫停中";
-        dom.overlaySubtitle.textContent = "按 P 或下面的按鈕繼續，也可以在上面換模式。";
+        dom.overlaySubtitle.textContent = touchQuery.matches ? "點下面的按鈕繼續，也可以在上面換模式。" : "按 P 或下面的按鈕繼續，也可以在上面換模式。";
         dom.btnStart.textContent = "繼續遊戲";
       } else if (status === "gameover") {
         if (game.isScoreMode()) {
